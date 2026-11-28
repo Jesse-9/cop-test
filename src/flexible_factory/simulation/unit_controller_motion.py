@@ -1,12 +1,12 @@
 """unit_controller_motion.py — v1 运动层单步闭环.
 
-继承 :class:`flexible_factory.simulation.unit_controller_base.Stage1UnitController`,
+继承 :class:`flexible_factory.simulation.unit_controller_base.BaseUnitController`,
 保持原有状态机与 ``sim.step()`` 永远最后的顺序, 但替换三处核心行为:
 
   1. 运动: ``_run_motion`` 不再用单次 IK + 关键帧, 而是
      ``LocalPlanner`` 生成完整 ``MotionPlan`` → 每步仅提交经
      ``check_segment`` 复核的下一构型;
-  2. 吸附/释放: 使用运动层 ``Stage2SuctionController`` 的外表面接触判据
+  2. 吸附/释放: 使用运动层 ``MotionSuctionController`` 的外表面接触判据
      与保持世界位姿的释放解绑;
   3. 安全: 每步前后检查真实 q/TCP/载荷与命令的一致性, 风险/未知读数立即
      ``request_stop`` 锁存, 取消剩余轨迹, 停带/停车, 保持最后实测构型;
@@ -28,7 +28,7 @@ from .conveyor import (BeltGeometry, TransportFault,
                                         compensation_allowed)
 from .material_manager import MaterialState
 from .unit_controller_base import (MismatchReason, PickMismatch,
-                                    Stage1UnitController, UnitTaskState,
+                                    BaseUnitController, UnitTaskState,
                                     quat_tilt)
 
 from . import config_motion as cfg
@@ -46,7 +46,7 @@ from .motion.safety import SafetyObservation
 from .motion.trajectory import ExecutorStatus, JointStreamExecutor, joint_distance
 
 
-class Stage2TaskState(Enum):
+class MotionTaskState(Enum):
     RETREATING = auto()
 
 
@@ -67,7 +67,7 @@ class ConveyorPickContext:
     label: str = ""
 
 
-class Stage2UnitController(Stage1UnitController):
+class MotionUnitController(BaseUnitController):
     def __init__(self, *args, runtime, **kwargs) -> None:
         # 可选路径复用策略; 默认 None 时保持原有在线规划调用路径.
         self._path_reuse = kwargs.pop("path_reuse", None)
@@ -288,7 +288,7 @@ class Stage2UnitController(Stage1UnitController):
     def _advance_task(self) -> None:
         if self.safety.engaged:
             return
-        if self.state is Stage2TaskState.RETREATING:
+        if self.state is MotionTaskState.RETREATING:
             self._run_motion()
             return
         if self.state is UnitTaskState.PLACING:
@@ -358,7 +358,7 @@ class Stage2UnitController(Stage1UnitController):
         """阶段二在稳定窗口后先撤离; 漂移超限时保持 FAILED."""
         if not self._after_settling_checks():
             return UnitTaskState.DONE
-        return Stage2TaskState.RETREATING
+        return MotionTaskState.RETREATING
 
     # ═══════════════════════════════════════════════════════
     # 放置前下探 (06-15)
@@ -432,7 +432,7 @@ class Stage2UnitController(Stage1UnitController):
                                           carrying=True)
             self.runtime.set_attach_transform(
                 getattr(self.suction, "attach_transform", None))
-        elif state is Stage2TaskState.RETREATING:
+        elif state is MotionTaskState.RETREATING:
             self.runtime.update_materials(self.materials, self.uid,
                                           carrying=False)
             self.runtime.set_attach_transform(None)
@@ -583,7 +583,7 @@ class Stage2UnitController(Stage1UnitController):
                                reason="transfer complete")
         elif state is UnitTaskState.PLACING:
             self._enter(UnitTaskState.RELEASING, "descent complete")
-        elif state is Stage2TaskState.RETREATING:
+        elif state is MotionTaskState.RETREATING:
             self._enter(UnitTaskState.DONE, "retreat complete")
         else:
             self._fail(f"UNKNOWN_MOTION_STATE: {state}")
@@ -722,7 +722,7 @@ class Stage2UnitController(Stage1UnitController):
             return self.planner.plan(current_q, goals, context,
                                      start_pose=current_tcp, **plan_kwargs)
 
-        if state is Stage2TaskState.RETREATING:
+        if state is MotionTaskState.RETREATING:
             retreat = list(current_tcp)
             retreat[2] += cfg.PRE_APPROACH_CLEARANCE
             goals = [Goal("retreat", retreat, cartesian=True,
@@ -1161,7 +1161,7 @@ class Stage2UnitController(Stage1UnitController):
     def summary(self) -> dict:
         data = super().summary()
         data.update({
-            "controller_id": cfg.STAGE2_CONTROLLER_ID,
+            "controller_id": cfg.MOTION_CONTROLLER_ID,
             "stage2": True,
             "motion_opt_version": cfg.MOTION_OPT_VERSION,
             "transfer_trajectory_version": cfg.TRANSFER_TRAJECTORY_VERSION,
@@ -1361,3 +1361,10 @@ def _compose(tcp_pose, transform) -> list[float]:
     rel = quat_rotate(p[3:7], t[:3])
     return [p[0] + rel[0], p[1] + rel[1], p[2] + rel[2],
             *quat_multiply(p[3:7], t[3:7])]
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# MotionUnitController / MotionTaskState (tracked in the H module naming
+# migration report).
+Stage2UnitController = MotionUnitController
+Stage2TaskState = MotionTaskState

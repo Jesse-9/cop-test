@@ -102,11 +102,19 @@ class DeviceBinding:
     resources: tuple[str, ...]      # 资源表条目
     zones: tuple[str, ...]          # 物料区域 ID
     default_line_id: str = ""       # 仅机械臂: 控制器使用的默认线
+    module_id: str = "h-simulation"  # 绑定/执行适配所属 H 模块
+
+    @property
+    def device_type(self) -> str:
+        """``kind`` 的规范别名; 新字段使用 ``device_type``."""
+        return self.kind
 
     def as_dict(self) -> dict:
         return {
+            "module_id": self.module_id,
             "device_id": self.device_id,
             "kind": self.kind,
+            "device_type": self.device_type,
             "aliases": list(self.aliases),
             "alias_roles": list(self.alias_roles),
             "runtime_keys": list(self.runtime_keys),
@@ -125,11 +133,19 @@ class SupportBinding:
     aliases: tuple[str, ...]
     resources: tuple[str, ...]
     zones: tuple[str, ...]
+    module_id: str = "h-simulation"  # 承载/执行适配所属 H 模块
+
+    @property
+    def device_type(self) -> str:
+        """``kind`` 的规范别名; 新字段使用 ``device_type``."""
+        return self.kind
 
     def as_dict(self) -> dict:
         return {
+            "module_id": self.module_id,
             "id": self.id,
             "kind": self.kind,
+            "device_type": self.device_type,
             "aliases": list(self.aliases),
             "resources": list(self.resources),
             "zones": list(self.zones),
@@ -299,14 +315,20 @@ def _row_id(row) -> str:
     return row.device_id if isinstance(row, DeviceBinding) else row.id
 
 
-def validate_bindings(catalog: ProcessCatalog) -> dict:
+def validate_bindings(catalog: ProcessCatalog, *,
+                      removed_device_ids=()) -> dict:
     """核对绑定表与工艺目录/资源表/场景配置的一致性.
 
     返回 ``{"ok", "errors", "checks", ...}``; 有错误时不抛异常, 由调用方决定
-    是断言还是写报告 (:func:`binding_for` 等查询接口才抛)。
+    是断言还是写报告 (:func:`binding_for` 等查询接口才抛).
+
+    ``removed_device_ids`` 只用于扩展场景预检: 已明确删除的设备对应的静态
+    绑定被忽略并记入 ``ignored_bindings``, 不再作为 orphan 报错; 目录中仍
+    保留的“已删除”设备会单独报错. 默认空集合保持生产目录的严格语义.
     """
     errors: list[str] = []
     checks: list[dict] = []
+    removed = frozenset(str(value) for value in removed_device_ids)
 
     def check(name: str, ok: bool, detail: str = "") -> None:
         checks.append({"name": name, "ok": bool(ok), "detail": detail})
@@ -317,13 +339,26 @@ def validate_bindings(catalog: ProcessCatalog) -> dict:
     bindings = device_bindings()
     supports = support_bindings()
     by_id: dict[str, DeviceBinding] = {}
+    ignored_bindings: list[str] = []
     for binding in bindings:
+        if binding.device_id in removed:
+            ignored_bindings.append(binding.device_id)
+            continue
         if binding.device_id in by_id:
             err(f"重复绑定: {binding.device_id!r}")
         by_id[binding.device_id] = binding
+    if ignored_bindings:
+        check("removed_bindings_ignored", True,
+              f"devices={sorted(ignored_bindings)}")
+    active_bindings = tuple(by_id.values())
 
     # 1. 目录覆盖: 每个 DeviceSpec 恰好一个绑定, kind 一致.
     catalog_ids = [device.id for device in catalog.devices]
+    still_present = sorted(removed & set(catalog_ids))
+    check("removed_devices_absent", not still_present,
+          f"still_present={still_present}")
+    for device_id in still_present:
+        err(f"删除设备 {device_id!r} 仍存在于目录中")
     uncovered = [device_id for device_id in catalog_ids
                  if device_id not in by_id]
     check("catalog_devices_covered", not uncovered,
@@ -345,17 +380,18 @@ def validate_bindings(catalog: ProcessCatalog) -> dict:
     for device_id in orphan:
         err(f"绑定 {device_id!r} 不在设备目录中")
 
-    # 2. 五台机械臂实例齐全 (06-20: 全部实例静态核对).
+    # 2. 机械臂实例齐全; 显式删除的臂从期望集合中排除.
     arm_ids = sorted(device.id for device in catalog.devices
                      if device.kind == "arm")
-    expected_arms = [f"arm_{unit_id}" for unit_id in cfg.UNIT_IDS]
+    expected_arms = [f"arm_{unit_id}" for unit_id in cfg.UNIT_IDS
+                     if f"arm_{unit_id}" not in removed]
     check("arm_instances_complete", arm_ids == expected_arms,
           f"catalog={arm_ids} expected={expected_arms}")
     if arm_ids != expected_arms:
         err(f"机械臂实例不完整: {arm_ids} != {expected_arms}")
 
     # 3. 资源/区域必须来自权威表.
-    for row in (*bindings, *supports):
+    for row in (*active_bindings, *supports):
         for resource in row.resources:
             if resource not in domain_rules.RESOURCE_ORDER:
                 err(f"{_row_id(row)}: 未知资源 {resource!r}")
@@ -366,7 +402,7 @@ def validate_bindings(catalog: ProcessCatalog) -> dict:
     # 4. 别名: 扁平下划线、唯一、可在场景配置中解析; 角色与别名一一对应.
     known = _known_aliases()
     owner: dict[str, str] = {}
-    for row in (*bindings, *supports):
+    for row in (*active_bindings, *supports):
         row_id = _row_id(row)
         if isinstance(row, DeviceBinding):
             if len(row.alias_roles) != len(row.aliases):
@@ -386,7 +422,7 @@ def validate_bindings(catalog: ProcessCatalog) -> dict:
             if alias not in known:
                 err(f"{row_id}: 别名 {alias!r} 不在场景配置中")
     check("aliases_unique", len(owner) == sum(
-        len(row.aliases) for row in (*bindings, *supports)),
+        len(row.aliases) for row in (*active_bindings, *supports)),
         f"aliases={len(owner)}")
 
     # 5. 运行时组件键必须与设备类型匹配.
@@ -448,7 +484,7 @@ def validate_bindings(catalog: ProcessCatalog) -> dict:
     # 7. 资源/区域闭合: 资源表与区域表都应有物理承载.
     claimed_resources: list[str] = []
     claimed_zones: list[str] = []
-    for row in (*bindings, *supports):
+    for row in (*active_bindings, *supports):
         for resource in row.resources:
             if resource not in claimed_resources:
                 claimed_resources.append(resource)
@@ -491,7 +527,11 @@ def validate_bindings(catalog: ProcessCatalog) -> dict:
         "ok": not errors,
         "errors": errors,
         "checks": checks,
-        "devices": len(bindings),
+        "devices": len(active_bindings),
+        "catalog_devices": len(catalog_ids),
+        "ignored_bindings": sorted(ignored_bindings),
+        "removed_device_ids": sorted(removed),
+        "removed_devices_absent": not still_present,
         "supports": len(supports),
         "aliases": len(owner),
         "resources": len(claimed_resources),

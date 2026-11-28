@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.default_process import default_catalog
 from flexible_factory.domain.failures import (FailureScope, classify_failure,
                                               failure_class)
@@ -179,7 +179,7 @@ class _Sim:
 
 
 class _Scene:
-    stage4_layout = default_layout()
+    flow_layout = default_layout()
 
     def __init__(self) -> None:
         self.next_handle = 900
@@ -381,7 +381,7 @@ class _StubAgvExecutor:
 
 def _coordinator(*, batch=None, fail_uid=None, failure_report=None,
                  poll_error_unit=None, fail_step=False, order_plan=None
-                 ) -> Stage4Coordinator:
+                 ) -> RunCoordinator:
     sim = _Sim(fail_step=fail_step)
     scene = _Scene()
     materials = _Materials()
@@ -392,7 +392,7 @@ def _coordinator(*, batch=None, fail_uid=None, failure_report=None,
                     for unit_id in "ABCDE"},
         "conveyor": None,
     }
-    coordinator = Stage4Coordinator(
+    coordinator = RunCoordinator(
         sim, scene, comp, scenario="full_flow",
         batch=batch or {"RAW_A": 1}, order_plan=order_plan)
     arms = {}
@@ -411,7 +411,7 @@ def _coordinator(*, batch=None, fail_uid=None, failure_report=None,
     return coordinator
 
 
-def _run(coordinator: Stage4Coordinator, limit: int = 240) -> int:
+def _run(coordinator: RunCoordinator, limit: int = 240) -> int:
     steps = 0
     while not coordinator.finished:
         coordinator.step()

@@ -13,7 +13,7 @@ import pytest
 
 from flexible_factory.simulation import config_base as cfg
 from flexible_factory.simulation.material_manager import MaterialManager, MaterialState
-from flexible_factory.simulation.unit_controller_base import Stage1UnitController, UnitTaskState
+from flexible_factory.simulation.unit_controller_base import BaseUnitController, UnitTaskState
 from flexible_factory.simulation.suction_base import ATTACH_OK, ReleaseResult, AttachResult
 
 
@@ -189,7 +189,7 @@ def _setup(target="station", pick_hit=True, ik_ok=True, reject_attach=False):
     agv = FakeAGV()
     from flexible_factory.simulation.conveyor import BeltGeometry
     geometry = BeltGeometry(cfg.CONVEYOR_ENTRY_WORLD, cfg.CONVEYOR_STOP_WORLD)
-    c = Stage1UnitController(
+    c = BaseUnitController(
         sim=sim, scene=scene, materials=mgr, conveyor=conveyor,
         belt_geometry=geometry, ik=ik, suction=suction, agv=agv,
         target=target, uid=1, pick_timeout=10.0, task_timeout=60.0,

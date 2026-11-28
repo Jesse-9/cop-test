@@ -21,7 +21,7 @@ from .. import spec
 from ..simulation import config as cfg
 from ..simulation import contract
 from ..simulation.layout import layout_from_dict
-from ..simulation.scene import adopt_stage4_scene
+from ..simulation.scene import adopt_flow_scene
 from ..simulation.scene_base import build_validation_context
 from ..util import append_jsonl, read_json, sha256_file, utc_now
 from . import store as sa
@@ -151,7 +151,7 @@ def migrate(source: Path | str, store: sa.ArtifactStore, sim, *,
         sim.loadScene(str(partial))
         if int(sim.getSimulationState()) != int(sim.simulation_stopped):
             raise MigrationError("迁移加载后仿真不在停止态")
-        scene = adopt_stage4_scene(sim, layout=target_layout)
+        scene = adopt_flow_scene(sim, layout=target_layout)
         report = scene.verify()
         if not report.get("ok"):
             failed = [item for item in report.get("checks", [])
@@ -175,7 +175,7 @@ def migrate(source: Path | str, store: sa.ArtifactStore, sim, *,
 
         # 用写入后的 manifest 重新加载并全量校验 (含 v1 契约).
         sim.loadScene(str(partial))
-        loaded_scene = adopt_stage4_scene(sim, layout=target_layout)
+        loaded_scene = adopt_flow_scene(sim, layout=target_layout)
         validation_manifest = json.loads(json.dumps(manifest))
         validation_manifest["artifact"]["scene_file"] = partial.name
         artifact = sa.Artifact(artifact_id=draft.artifact_id,

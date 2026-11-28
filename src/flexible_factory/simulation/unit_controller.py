@@ -1,7 +1,7 @@
 """unit_controller.py — v1 双站/五岛单工位控制器.
 
-本模块包含双站层 :class:`Stage3UnitController` 与 UFLOW 层
-:class:`Stage4UnitController`. 双站层在运动层之上增加 conveyor/AGV 两个
+本模块包含双站层 :class:`StationUnitController` 与 UFLOW 层
+:class:`FlowUnitController`. 双站层在运动层之上增加 conveyor/AGV 两个
 取料源和 station/AGV 两个放置汇; UFLOW 层再扩展三种取料源与三种放置汇:
 
 取料源:
@@ -37,17 +37,18 @@ from .motion.contact import contact_pose
 from .motion.conveyor_safety import read_conveyor_speed
 from .motion.path_planning import Goal, MotionContext, PlanStatus
 from .motion.trajectory import joint_distance
-from .unit_controller_motion import (ConveyorPickContext, Stage2TaskState,
-                                    Stage2UnitController, _motion_params,
+from .unit_controller_motion import (ConveyorPickContext, MotionTaskState,
+                                    MotionUnitController, _motion_params,
                                     horizontal_transfer_check, lift_pose,
                                     pre_place_pose)
 
 from . import config as cfg
 from . import config_dual as dualcfg
 from .agv_route import pose_yaw
-from .layout import LineSpec, UnitView4
+from .layout import LineSpec, FlowUnitView
 from .layout_dual import UnitLayoutView
 from ..domain.materials import ItemType, MaterialRegistry
+from ..modules import module_metadata
 
 # A 臂 AGV 取料的 pre_pick 分支完整链复核上限 (见 _select_pre_pick_branch)
 _APPROACH_BRANCH_MAX = 4
@@ -87,7 +88,7 @@ def agv_material_pose(nominal_pose, tray_pose,
 
 
 # ═══════════════════════════════════════════════════════════════
-# 双站层: Stage3 单工位控制器
+# 双站层: 单工位控制器
 # ═══════════════════════════════════════════════════════════════
 
 _AGV_HOLD_STATES = frozenset({
@@ -110,8 +111,8 @@ class TrayCheck:
     z_error: Optional[float] = None
 
 
-class Stage3UnitController(Stage2UnitController):
-    """阶段三单工位控制器 (独立 IK/规划/碰撞/锁存由 runtime 注入)."""
+class StationUnitController(MotionUnitController):
+    """双站层单工位控制器 (独立 IK/规划/碰撞/锁存由 runtime 注入)."""
 
     def __init__(self, *args, unit_id: str, source: str, sink: str,
                  dock_id: str, resources, task, **kwargs) -> None:
@@ -284,7 +285,7 @@ class Stage3UnitController(Stage2UnitController):
             return
         if self.state in _AGV_HOLD_STATES:
             self.agv.stop()
-        # 阶段三路线由 AGVRouteController 执行; 控制器绝不 set_cmd.
+        # 双站层路线由 AGVRouteController 执行; 控制器绝不 set_cmd.
 
     # ── 摘要 ────────────────────────────────────────────────
 
@@ -309,11 +310,11 @@ class Stage3UnitController(Stage2UnitController):
 
 
 # ═══════════════════════════════════════════════════════════════
-# UFLOW 层: Stage4 单岛控制器
+# UFLOW 层: 单岛流量控制器
 # ═══════════════════════════════════════════════════════════════
 
-class Stage4UnitControllerError(RuntimeError):
-    code = "STAGE4_UNIT"
+class FlowUnitControllerError(RuntimeError):
+    code = "FLOW_UNIT"
 
 
 @dataclass(frozen=True)
@@ -331,7 +332,7 @@ class SinkSpec:
 class TaskLayout:
     """控制器期望的最小 layout 接口 (sink 专属位姿 + 承载面高度)."""
 
-    def __init__(self, name: str, sink: SinkSpec, unit_view: UnitView4,
+    def __init__(self, name: str, sink: SinkSpec, unit_view: FlowUnitView,
                  target: str) -> None:
         self.name = name
         self.sink = sink
@@ -359,8 +360,8 @@ class TaskLayout:
         return {self._label: list(self.sink.tcp_pose)}
 
 
-class Stage4UnitController(Stage3UnitController):
-    """阶段四单岛控制器 (独立 IK/规划/碰撞/锁存由 runtime 注入)."""
+class FlowUnitController(StationUnitController):
+    """UFLOW 层单岛控制器 (独立 IK/规划/碰撞/锁存由 runtime 注入)."""
 
     def __init__(self, *args, unit_id: str, source: str, sink: str,
                  dock_id: str, resources, task, line: LineSpec,
@@ -372,7 +373,7 @@ class Stage4UnitController(Stage3UnitController):
             raise ValueError(f"未知 sink: {sink!r}")
         target_label = "agv" if sink == "agv" else "station"
         kwargs["target"] = target_label
-        # 阶段三构造器只接受 conveyor/agv 源与 station/agv 汇; station 源和
+        # 双站层构造器只接受 conveyor/agv 源与 station/agv 汇; station 源和
         # conveyor 汇在构造后再启用, 仍由本类的分流/放置覆盖实现.
         passthrough_source = "conveyor" if source == "station" else source
         passthrough_sink = "agv" if sink == "agv" else "station"
@@ -834,7 +835,7 @@ class Stage4UnitController(Stage3UnitController):
         return False
 
     def _build_plan(self):
-        """阶段四覆盖: LIFTING 走 :meth:`_plan_lift`, 交接台放置后撤离到 park.
+        """UFLOW 层覆盖: LIFTING 走 :meth:`_plan_lift`, 交接台放置后撤离到 park.
 
         LIFTING 固定为垂直直连抬升 (吸附点仍在取料面上, 起点允许载荷
         接触; 其余检查与 06-15 的 direct_only 转运一致). A 臂在共享
@@ -854,7 +855,7 @@ class Stage4UnitController(Stage3UnitController):
                 f"LIFT START {start_source} "
                 f"q={[round(v, 4) for v in current_q]}")
             return self._plan_lift(current_q, current_tcp)
-        if (self.state is Stage2TaskState.RETREATING
+        if (self.state is MotionTaskState.RETREATING
                 and self.park_tcp_pose is not None):
             try:
                 current_q, current_tcp, start_source = self._planning_start()
@@ -1015,14 +1016,15 @@ class Stage4UnitController(Stage3UnitController):
     # ── 板载工具 ────────────────────────────────────────────
 
     def _update_agv(self) -> None:
-        """阶段四 AGV 由协调器航线独占, 单岛控制器绝不 set_cmd/stop."""
+        """UFLOW 层 AGV 由协调器航线独占, 单岛控制器绝不 set_cmd/stop."""
         return None
 
     def summary(self) -> dict:
         data = super().summary()
         data.update({
-            "controller_id": cfg.STAGE4_CONTROLLER_ID,
-            "phase": cfg.STAGE4_PHASE,
+            "module": module_metadata("h-simulation", include_legacy=True),
+            "controller_id": cfg.FLOW_CONTROLLER_ID,
+            "phase": cfg.FLOW_EXECUTION_PROFILE,
             "line": self.line.line_id,
             "line_fault": bool(self.line_fault),
             "expected_types": [item.value for item in self.expected_types],
@@ -1032,3 +1034,11 @@ class Stage4UnitController(Stage3UnitController):
                      if self.flow.by_uid(self.uid) is not None else None),
         })
         return data
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# StationUnitController / FlowUnitController / FlowUnitControllerError
+# (tracked in the H module naming migration report).
+Stage3UnitController = StationUnitController
+Stage4UnitController = FlowUnitController
+Stage4UnitControllerError = FlowUnitControllerError

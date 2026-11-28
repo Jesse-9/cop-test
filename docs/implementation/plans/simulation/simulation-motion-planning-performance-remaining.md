@@ -3,7 +3,7 @@ title: 运动规划效率剩余工作 — 全阶段路径缓存、P2/P3 与未�
 type: plan
 status: proposed
 created: 2026-11-24
-updated: 2026-11-26
+updated: 2026-11-27
 scope: v1 运动规划 / 路径回放扩展 / 部分已具备、待扩展
 related:
   - ../../reports/simulation/v1-motion-planning-performance.md
@@ -21,6 +21,12 @@ related:
 [订单运行路径复用报告](../../reports/order-orchestration/v1-order-run-path-reuse.md)。
 完整原始方案已归档到
 [运动规划完整方案](../../archive-plans/simulation/simulation-motion-planning-performance.md)。
+
+本规划的实现边界属于 `H-simulation`：路径类型、缓存、planner 接入、运动复核和
+执行适配分别落在 `simulation/motion/`、`simulation/unit_controller*.py` 与
+`simulation/execution/`。`H-application`（`application/run.py`、
+`order_runner.py`、`orders.py`）只负责传递调用方的显式路径复用配置；缓存核心
+不得反向依赖订单/场景编排。缓存目录是 `docs/path_library/` 运行数据，不是模块代码。
 
 ## 1. 全阶段路径缓存扩展（部分已具备，待扩展）
 

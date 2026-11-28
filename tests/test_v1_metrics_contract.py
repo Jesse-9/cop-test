@@ -12,7 +12,7 @@ from flexible_factory.domain.metrics import (recompute_metrics,
 from flexible_factory.simulation.contract import (
     build_contract_extra as build_stage4_extra,
     config_digest as stage4_config_digest,
-    layout_digest as stage4_layout_digest)
+    layout_digest as flow_layout_digest)
 
 
 def _event(kind, sim_time, **kwargs):
@@ -110,7 +110,7 @@ def test_contract_extra_is_stable_and_complete():
     assert first["contract_version"] == cfg.STAGE4_CONTRACT_VERSION
     assert first["controller"]["id"] == cfg.STAGE4_CONTROLLER_ID
     assert first["config"]["digest"] == stage4_config_digest()
-    assert first["layout"]["digest"] == stage4_layout_digest()
+    assert first["layout"]["digest"] == flow_layout_digest()
     edge_ids = {edge["id"] for edge in first["topology"]["edges"]}
     assert edge_ids == {"S1_to_A", "S1_to_B", "B_to_A", "A_to_C",
                         "C_to_E", "S2_to_D", "D_to_E"}
@@ -130,11 +130,11 @@ def test_contract_extra_is_stable_and_complete():
 
 def test_digests_change_with_layout_payload():
     from flexible_factory.simulation.layout import default_layout
-    baseline = stage4_layout_digest(default_layout())
+    baseline = flow_layout_digest(default_layout())
     payload = default_layout().as_dict()
     payload["agv_initial_yaw"] = -1.5
     from flexible_factory.simulation.layout import layout_from_dict
-    changed = stage4_layout_digest(layout_from_dict(payload))
+    changed = flow_layout_digest(layout_from_dict(payload))
     assert changed != baseline
 
 

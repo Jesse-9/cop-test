@@ -14,7 +14,7 @@ from flexible_factory.simulation import config_base as base
 from flexible_factory.simulation.unit_controller_base import UnitTaskState
 from flexible_factory.simulation import config_motion as cfg
 from flexible_factory.simulation.motion.path_planning import MotionPlan, PlanStatus
-from flexible_factory.simulation.unit_controller_motion import (Stage2UnitController, lift_pose,
+from flexible_factory.simulation.unit_controller_motion import (MotionUnitController, lift_pose,
                                     pre_place_pose)
 
 PLACE = [-0.2, 1.2, 0.4, 0.0, 0.0, 0.0, 1.0]
@@ -104,7 +104,7 @@ class FakeScene:
 
 
 def bare_controller():
-    controller = object.__new__(Stage2UnitController)
+    controller = object.__new__(MotionUnitController)
     controller.state = UnitTaskState.IDLE
     controller.sim_time = 0.0
     controller.target = "station"

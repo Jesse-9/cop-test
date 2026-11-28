@@ -26,6 +26,8 @@ experiments/
 - 上游追溯：`stage4/L5_UFLOW/v004_20261029_133249` →
   `stage3/L2_MIRROR/v008_20261029_112305`
 - schema：`2.0`；契约：`v1_contract_20261103`；产品版本 `1.0.0`
+  （新写入 manifest 使用 schema `2.1` 并带 `module`/`module_ids`；读取端
+  继续接受 `2.0`，当前 v005 不重写）
 - scene SHA-256：`15be9723ccc8a49554218af1f516427655239e7dc871d7d237a1b7c5202ef7d7`
 - 校验：`validation.json` 记录 `ok=true`；当前 `flexible-factory validate`
   输出为准。

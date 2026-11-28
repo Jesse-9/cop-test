@@ -9,6 +9,11 @@
 
 - 产品：`flexible-factory` 1.0.0；Python 包 `flexible_factory`；唯一入口
   `flexible-factory`。
+- 模块标识：`H-cli`/`H-api`/`H-application`/`H-domain`/`H-simulation`/
+  `H-persistence`/`H-artifacts`/`H-scenarios`/`H-frontend`，映射与命名
+  版本见 `src/flexible_factory/modules.py`（`MODULE_NAMING_VERSION`）。
+  Python 导入仍使用合法包名，`H-<name>` 只作为文档、manifest、运行快照
+  和日志中的稳定 ID；不得把连字符写进导入名。
 - 场景：五岛 `L5_UFLOW`（A–E、S1/S2 仓库、四条物流线、共享 pioneer p3dx
   AGV、E 岛双输入缓冲与配对输出）。
 - 用户运行模式：`full_flow`。其他 scenario 仅用于内部回归/诊断。
@@ -22,7 +27,8 @@
 
 ```text
 src/flexible_factory/
-  spec.py            产品/契约/schema 版本、模型路径
+  spec.py            产品/契约/schema/模块命名版本、模型路径
+  modules.py         H 模块 ID、模块元数据与规范化函数
   domain/            rules, materials, tasks, resources, metrics,
                      process_model, default_process, operation_runtime,
                      scheduling, orders, order_validation, order_compiler,
@@ -42,7 +48,9 @@ src/flexible_factory/
                      版本化订单仓储
   application/       lifecycle, coordinator, run, batch, catalog, knowledge,
                      report, orders (service/worker), order_runner, planner,
-                     recording（运行录像旁路）
+                     recording（运行录像旁路）, ports（运行记录端口 DTO）,
+                     run_snapshot（协调器状态 → 不可变快照）,
+                     acceptance（验收只读投影）
   api/               本地订单 HTTP adapter（仅传输层）
   cli.py             唯一命令入口
 frontend/            独立 React/TypeScript 订单工作台 (阶段 5);
@@ -57,6 +65,9 @@ frontend/            独立 React/TypeScript 订单工作台 (阶段 5);
 `persistence` 只导入 `domain`、`util` 与 SQLAlchemy/Alembic，不导入
 `simulation`、`application` 或 `cli`；`domain` 不导入 SQLAlchemy、SQLite 或
 persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据类。
+`application/ports` 只定义普通 DTO 与 Protocol，不导入 persistence 或
+simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运行期
+仍满足上述边界。
 阶段 0-1 工艺目录的边界：
 
 - `domain/process_model.py` 保存静态 `RecipeSpec`/`OperationTemplate`/
@@ -64,7 +75,8 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
 - `domain/default_process.py` 是唯一默认工艺来源；修改 recipe/operation/
   route/设备能力时递增 `PROCESS_MODEL_VERSION`。
 - `domain/operation_runtime.py` 的 `OperationInstance` 是任务生命周期字段的
-  唯一存储；`domain/tasks.py` 的 `Stage4Task` 旧字段是只读/受控投影。
+  唯一存储；`domain/tasks.py` 的 `OperationTask` 旧字段是只读/受控投影
+  （`Stage4Task` 是迁移期兼容别名，不复制实现）。
   阶段 3 起该模块还持有 `RecipeRunContext`、`OperationGraph` 与
   `OperationRuntime`：按入口固定 route variant 实例化工序链、维护前驱/后继
   索引、给出 ready 集合，并在物料账本提交成功后 `commit_success`。任务队列
@@ -74,7 +86,7 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
   选择候选设备（记录候选、拒绝/等待原因与策略版本），再由
   `_poll_unit()` / `_start_transport()` 全量申请资源并启动执行；
   `_commit_operation()` 是唯一成功边界，模板 `successors` 不再驱动后继。
-  逻辑合流 `kit_join` 不创建 `Stage4Task`，由 `_check_join` 在两条输入工序
+  逻辑合流 `kit_join` 不创建 `OperationTask`，由 `_check_join` 在两条输入工序
   都提交后建节点并调用 `MaterialRegistry.commit_join()`。
 - `domain/scheduling.py` 只消费 `SchedulingSnapshot` 并输出可序列化
   `DispatchDecision`；不导入 simulation/application、不申请资源、不改工序
@@ -86,7 +98,7 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
   manifest 或 `config_digest`。未知键、负数、非整数、布尔值在创建任务前
   以 `BatchError` 拒绝；非默认 profile 只允许用于 `full_flow`。
   `BATCH_INPUT_VERSION` 在 `spec.py`。
-- recipe-backed `Stage4Task` 的生命周期字段只能经 `OperationRuntime` 窄接口
+- recipe-backed `OperationTask` 的生命周期字段只能经 `OperationRuntime` 窄接口
   （`claim_instance`/`select_device`/`mark_waiting`/`mark_blocked`/
   `mark_resumed`/`mark_started`/`commit_success`/`mark_failed` 等）更新；
   `TaskQueue` 只服务非配方任务（空载调机/兼容路径），直接赋值会抛
@@ -165,7 +177,8 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
     `material_model.extension_types`，最后为 `full_flow`），未知 profile、
     未知物料或 full_flow 工件声明 MVP 扩展类型在解析边界拒绝。`/api/templates`
     与 `/api/orders/preview` 接受可选 `artifact_id`，返回/过滤
-    `scene_profile`、`profile_source`、目标/入口物料、区域和模板；
+    `scene_profile`、`profile_source`、目标/入口物料、区域、模板和设备实例
+    （`devices`）；
     `OrderService.start()/run_sync()` 在创建 run 前按工件 profile 校验订单
     模板/目标/投料，跨 profile 订单以 422 拒绝且不写运行记录；校验通过的
     profile 写入 `OrderRunCommand`、运行报告和运行结果摘要。未配置
@@ -173,7 +186,8 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
     工件可运行。planner 新增 `scene_profile` 输入，只把登记在
     `DIRECT_INPUT_JOIN_HANDLERS` 的 MVP join 端口转为订单直接投料，不实现
     通用直接输入 join 语言；`ORDER_PLANNER_POLICY_VERSION` 升至
-    `v1_planner_20261121b`，`SCENE_PROFILE_VERSION=v1_scene_profile_20261121`。
+    `v1_planner_20261121b`；`SCENE_PROFILE_VERSION` 自 2026-11-27 起为
+    `v1_scene_profile_20261127`（profile 增加只读 `devices` 设备实例投影）。
     2026-11-21 实机验收：`v005` 上 full_flow 直达（手工 UI）与绕行
     （planner UI）各 1 个 `FINAL`，MVP 工件 `v002_20261121_152334` 上压缩机
     （手工 UI）/法兰（planner UI）各 1 个装配体，父子 UID 均 `[1,2]`；
@@ -205,14 +219,17 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
 - `artifacts` 负责 manifest/工件；场景对象校验由 `simulation.contract`
   提供。
 - `simulation/unit_controller_base.py` → `unit_controller_motion.py` →
-  `unit_controller.py` 仍保留已验收的继承链
-  （Stage1→Stage2→Stage3→Stage4）；Stage3/Stage4 实现同处
-  `unit_controller.py`，`unit_controller_dual.py` 只是旧导入路径兼容层。
-  组合化重构未实施，不得声称已完成。
+  `unit_controller.py` 保留已验收的继承链
+  （`BaseUnitController` → `MotionUnitController` → `StationUnitController`
+  → `FlowUnitController`）；双站/五岛实现同处 `unit_controller.py`，
+  `unit_controller_dual.py` 只是旧导入路径兼容层。旧类名
+  `Stage1UnitController`/`Stage2UnitController`/`Stage3UnitController`/
+  `Stage4UnitController` 是同一实现的别名，不复制实现。组合化重构未实施，
+  不得声称已完成。
 - `simulation/runtime_common.py` 只承担单臂会话构建与共享容器；
-  `runtime.py` 同时保留 `build_stage3_runtime()` / `build_v1_runtime()`
-  两个入口及各自场景级障碍策略。启动摘要字段与顺序是诊断/验收接口，
-  重排或改名需按契约变更处理。
+  `runtime.py` 保留 `build_station_runtime()` / `build_v1_runtime()`
+  两个入口及各自场景级障碍策略（`build_stage3_runtime` 是旧名别名）。
+  启动摘要字段与顺序是诊断/验收接口，重排或改名需按契约变更处理。
 - `simulation/motion/path_planning.py` 是 `plan_types` / `plan_checks` /
   `plan_search` / `plan_postprocess` 的兼容导出层；拆分不得改变检查顺序、
   容差、预算或规划算法。
@@ -243,12 +260,17 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
 - `unit_controller_motion.ConveyorPickContext` 是运动层与 UFLOW 层共享的
   输送带取料参数；停带/稳定测量只在 `motion/conveyor_safety.py` 实现，
   控制器覆盖层不得复制测量算法或放宽容差。
-- `simulation/execution/` 是阶段 2 的执行适配层：只包装
-  `Stage4UnitController` 与 `AGVRouteController4`，不导入 `application`/
+- `simulation/execution/` 是执行适配层：只包装
+  `FlowUnitController` 与 `AGVRouteController4`，不导入 `application`/
   `cli`、不调用 `sim.step()`；唯一 stepping owner 仍是
-  `Stage4Coordinator.step()`。`simulation/device_binding.py` 只存
+  `RunCoordinator.step()`。`simulation/device_binding.py` 只存
   device_id → alias/资源/区域的静态映射，不存句柄、不写 manifest；
   `alias_roles` 与 `aliases` 一一对应，供 `persistence.scene_binding` 使用。
+- 扩展场景的设备增删预检走 `application.catalog.validate_scenario_catalog`：
+  显式传入 `removed_device_ids`；已删除设备的静态绑定被忽略，但目录中仍
+  存在同名设备会报错；每个仍被工序引用的设备必须有至少一个可用候选，否则
+  在启动前报告 `缺少可用候选设备`。预检不修改 `RunCoordinator`、资源锁或
+  `sim.step()` 所有权。
 - `application/catalog.py` 是 persistence 与领域/场景来源的唯一适配层：
   默认 `full_flow` 仍读代码内默认目录；`run --catalog-source db` 只有数据库
   目录与当前代码目录逐字段等价时才切换，否则拒绝启动。
@@ -265,14 +287,44 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
   只创建 staging；未映射标签/谓词、端点缺失或 canonical ID 冲突会阻止
   `knowledge publish`，不得绕过报告直接改状态。
 - 运行记录只允许在 `RunRecorder.start` 与 `RunRecorder.finish` 两个边界写库；
-  `sim.step()` 热路径不得执行同步 SQL。写库失败只在运行报告中标记
-  `run_record.ok=false`，不回滚仿真、不自动重放；失败/中止运行也写终态。
-- `application/coordinator.py` 仍是多岛编排整体；业务规则已抽到 `domain`，
-  但“领域决策/仿真动作端口”的进一步拆分未实施。
+  `sim.step()` 热路径不得执行同步 SQL。`finish` 只消费
+  `application.run_snapshot.build_run_snapshot()` 组装的不可变 `RunSnapshot`
+  （`RUN_SNAPSHOT_VERSION`，含设备目录、工序、物料、谱系、资源事件和运行
+  事件），不得重新读取协调器私有字段；快照 `run_id` 非空
+  时必须与 recorder 一致。写库失败只在运行报告中标记 `run_record.ok=false`，
+  不回滚仿真、不自动重放；失败/中止运行也写终态。
+- `application/coordinator.py` 仍是多岛编排整体，唯一拥有 `sim.step()`、资源
+  申请、提交/冻结和状态收敛；业务规则已抽到 `domain`，验收判定中的调度决策、
+  优先级、无抢占和并发峰值已移到只读 `application/acceptance.py`，
+  `summary()`、场景验收分支、来源生成和 AGV 派车请求仍保留在协调器。
+  `SimulationGateway`/`bootstrap`/`application.use_cases` 等进一步拆分未实施，
+  见[边界整理报告](docs/implementation/reports/architecture/v1-application-module-boundaries.md)。
 
 ### 2.1 模块命名约定
 
-v1 保留迁移时的分层后缀，避免改动契约 ID 与已验收工件：
+v1 使用三层命名，避免把阶段编号当作模块边界：
+
+| 用途 | 规范形式 | 示例 |
+|---|---|---|
+| 人类可读模块 ID | `H-<name>` | `H-simulation` |
+| Python 包/模块 | 合法 snake_case | `flexible_factory.simulation` |
+| Python 类 | 业务职责名 | `RunCoordinator` |
+| 配置/字段名 | snake_case | `module_id: h-simulation` |
+| 历史阶段标签 | 只读兼容值 | `stage4`、`STAGE4_*` |
+
+| H 模块 ID | Python 包/入口 |
+|---|---|
+| `H-cli` | `flexible_factory.cli` |
+| `H-api` | `flexible_factory.api` |
+| `H-application` | `flexible_factory.application` |
+| `H-domain` | `flexible_factory.domain` |
+| `H-simulation` | `flexible_factory.simulation` |
+| `H-persistence` | `flexible_factory.persistence` |
+| `H-artifacts` | `flexible_factory.artifacts` |
+| `H-scenarios` | `scenarios/` 概念目录与 `docs/scene_artifacts/` 场景工件 |
+| `H-frontend` | `frontend/` |
+
+v1 保留迁移时的文件族后缀，但类名已改为职责名：
 
 | 文件族 | 现行语义 |
 |---|---|
@@ -280,17 +332,46 @@ v1 保留迁移时的分层后缀，避免改动契约 ID 与已验收工件：
 | `config_motion` / `motion/*` / `unit_controller_motion` | 运动层：碰撞、规划、轨迹、安全、吸附；碰撞集合构建含只读发现缓存 |
 | `config_dual` / `layout_dual` / `scene_dual` | 双站层：`L2_MIRROR` 双工位 |
 | `runtime_common` | 双站层与 UFLOW 层共用的单臂会话运行时（影子臂、碰撞集合、规划器、锁存与启动摘要）；不按工位枚举；`DiscoveryCache` 只在一次停止态构建内复用发现结果；影子根快速销毁 |
-| `config` / `layout` / `scene` / `unit_controller` / `runtime` / `coordinator` | UFLOW 层：五岛 `L5_UFLOW`（`runtime.py` 同时含 Stage3 builder；v1 builder 支持订单工位子集） |
+| `config` / `layout` / `scene` / `unit_controller` / `runtime` / `coordinator` | UFLOW 层：五岛 `L5_UFLOW`（`runtime.py` 同时含 `build_station_runtime`；v1 builder 支持订单工位子集） |
 | `assembly_mvp_scene` | `assembly_mvp` profile 的静态岛面/槽位/装配位/输出位扩展；不进入 `config`/`layout` digest |
 
 `unit_controller_dual.py`、`runtime_dual.py` 和 `motion/path_planning.py`
 只做旧导入路径 re-export，不是独立实现；详细清单见
 [仿真模块清单](docs/implementation/reference/simulation/simulation-module-inventory.md)。
 
-`Stage3*`/`Stage4*` 类名、`spec.CONTROLLER_ID`/`COORDINATOR_ID` 和工件
-`source_phase=stage4` 是 v1 契约或迁移溯源的一部分，不能单独改名；改名需要
-新契约版本和新工件。日常文档使用“基础层 / 运动层 / 双站层 / UFLOW 层”，
-不把旧阶段名当作现行包名。
+迁移期兼容规则：
+
+- 旧类名（`Stage4Coordinator`、`Stage4Task`、`Stage1UnitController` …
+  `Stage4UnitController`、`Stage2TaskState`、`Stage2Safety`、`Stage4Scene`
+  等）是规范类的别名，不允许复制第二份实现；新测试优先使用规范名。
+- `STAGE4_*`/`STAGE3_*`/`STAGE2_*` 配置名是 `FLOW_*`/`STATION_*`/
+  `MOTION_*` 的等价别名。规范别名从 `config_digest()` 排除，旧名保留在
+  摘要中，因此既有工件的摘要不变。
+- 冻结字符串不改名：`spec.CONTROLLER_ID`/`COORDINATOR_ID`、各层
+  `*_CONTROLLER_ID`、CoppeliaSim 对象 alias（如 `Stage3_PickZone`、
+  `Fault_Stage4_AGV_Obstacle`）、工件 `source_phase`、Alembic revision
+  和历史工件路径继续保留阶段词。
+- 新代码、新日志、新错误码和新字段使用职责名；删除兼容别名必须满足
+  [H 模块命名迁移报告](docs/implementation/reports/architecture/v1-h-module-naming-migration.md)
+  的收口条件。
+
+### 2.2 命名迁移的版本边界
+
+| 版本 | 当前值 | 规则 |
+|---|---|---|
+| `PRODUCT_VERSION` / `pyproject` | `1.0.0` | 本次只改内部命名与增量元数据，入口、运行模式和报告契约未变，不升产品版本 |
+| `MODULE_NAMING_VERSION` | `v1_module_naming_20261127` | 只随 `H_MODULE_IDS` 集合、短名、元数据字段或兼容策略变化递增 |
+| `SCHEMA_VERSION` | `2.1` | manifest 增加可选 `module`/`module_ids`；读取端继续接受 `2.0` |
+| `SCENE_CONTRACT_VERSION` | `v1_contract_20261103` | 不变；模块元数据是增量字段，旧工件继续通过契约与摘要校验 |
+| `RUN_SNAPSHOT_VERSION` | `v1_run_snapshot_20261127c` | 快照新增 `devices` 设备目录投影；运行快照字段/事件顺序变化必须递增 |
+| `SCENE_PROFILE_VERSION` | `v1_scene_profile_20261127` | profile 能力清单增加只读 `devices` 设备实例投影；不进入工件/DAG digest |
+| `SCENARIO_EXTENSION_POLICY_VERSION` | `v1_scenario_extension_20261127` | 设备增删预检语义；只随 `removed_device_ids`/候选可用性规则变化递增 |
+| `config_digest()` | 冻结值 | 规范名从摘要排除，旧 `STAGE*` 名保留；命名迁移不得改变既有工件摘要 |
+
+不新增 `SCENE_CONTRACT_VERSION` 或产品版本，是因为本次没有改变场景拓扑、
+运行语义、CLI/API 契约或工件 `config_digest`；提升契约版本会使既有受保护
+工件无法通过校验。若要改变 `spec.CONTROLLER_ID`/`COORDINATOR_ID` 等冻结
+契约字符串，必须同时新增契约版本、生成新工件并记录迁移报告。
 
 ## 3. 时钟与运动控制
 

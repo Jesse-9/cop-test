@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from flexible_factory.artifacts import store as sa
+from flexible_factory.modules import H_MODULE_IDS, module_metadata
 from flexible_factory.util import stable_digest
 
 
@@ -24,6 +25,8 @@ def _manifest(artifact_id="v1/L5_UFLOW/v001_test", **overrides):
         "artifact_id": artifact_id,
         "created_at": "2026-11-03T12:00:00+08:00",
         "source_phase": "v1",
+        "module": module_metadata("h-scenarios", include_legacy=True),
+        "module_ids": list(H_MODULE_IDS),
         "protected": True,
         "parent_artifact": {"source_artifact_id": "stage4/L5_UFLOW/v004"},
         "code": {"commit": "abc", "dirty": False},

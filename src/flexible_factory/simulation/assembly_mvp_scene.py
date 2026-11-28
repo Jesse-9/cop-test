@@ -28,7 +28,7 @@ from .scene_base import (SceneBuildError, _create_box, _shape_size,
                           alias_index, alias_of, all_objects)
 
 if TYPE_CHECKING:                       # pragma: no cover - 仅类型提示
-    from .scene import Stage4Scene
+    from .scene import FlowScene
 
 PROFILE = mvp.PROFILE
 FULL_FLOW_PROFILE = mvp.SCENE_PROFILE_FULL_FLOW
@@ -251,7 +251,7 @@ def build_extension(sim, scene) -> dict:
     return info
 
 
-def bind_extension(sim, scene: Optional["Stage4Scene"] = None,
+def bind_extension(sim, scene: Optional["FlowScene"] = None,
                    index: Optional[dict] = None) -> Optional[dict]:
     """把已存在的扩展 alias 绑定到 scene.handles; 无扩展返回 None."""
     index = alias_index(sim) if index is None else index
@@ -344,7 +344,7 @@ def _rect_clearance(a, b) -> float:
 def verify_extension(sim, scene=None) -> list[dict]:
     """MVP 扩展只读契约; 返回与 scene.verify() 相同的 check 行."""
     checks: list[dict] = []
-    layout = (getattr(scene, "stage4_layout", None)
+    layout = (getattr(scene, "flow_layout", None)
               if scene is not None else None) or default_layout()
 
     def check(name: str, ok: bool, detail: str = "") -> None:

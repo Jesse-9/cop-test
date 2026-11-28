@@ -1,7 +1,7 @@
 """execution/arm.py — 机械臂执行适配器 (06-20 步骤 3).
 
 ``ArmExecutor`` 包装 :class:`flexible_factory.simulation.unit_controller.
-Stage4UnitController`:
+FlowUnitController`:
 
   - ``start``: 按设备绑定与工序模板装配控制器 (原协调器
     ``_start_unit_task`` 的构造段), 同一 tick 内返回, 不做任何动作推进;
@@ -24,7 +24,7 @@ from ...domain.process_model import (DeviceSpec, OperationTemplate,
 from .. import config as cfg
 from .. import config_base as base
 from ..layout import handoff_park_tcp, line_specs
-from ..unit_controller import SinkSpec, Stage4UnitController, TaskLayout
+from ..unit_controller import SinkSpec, FlowUnitController, TaskLayout
 from ..unit_controller_base import UnitTaskState
 from .base import (ExecutionReport, ExecutionRequest, ExecutionState,
                    ExecutorError, ensure_device, make_execution_id)
@@ -78,7 +78,7 @@ class _ArmExecution:
     execution_id: str
     operation_id: str
     uid: Optional[int]
-    controller: Stage4UnitController
+    controller: FlowUnitController
 
 
 class ArmExecutor:
@@ -118,7 +118,7 @@ class ArmExecutor:
         return "" if self._active is None else self._active.execution_id
 
     @property
-    def controller(self) -> Optional[Stage4UnitController]:
+    def controller(self) -> Optional[FlowUnitController]:
         return None if self._active is None else self._active.controller
 
     # ── 生命周期 ────────────────────────────────────────────
@@ -211,7 +211,7 @@ class ArmExecutor:
         return active
 
     def _build_controller(self, operation: OperationTemplate,
-                          request: ExecutionRequest) -> Stage4UnitController:
+                          request: ExecutionRequest) -> FlowUnitController:
         """按工序与设备绑定装配控制器 (原协调器 `_start_unit_task` 构造段)."""
         arm = self.comp["runtime"].arm(self.unit_id)
         unit = self.scene.unit(self.unit_id)
@@ -221,7 +221,7 @@ class ArmExecutor:
         line = self.lines[line_id]
         sink_spec = sink_spec_for(operation, self.unit_id, self.scene,
                                   self.lines)
-        layout_name = getattr(getattr(self.scene, "stage4_layout", None),
+        layout_name = getattr(getattr(self.scene, "flow_layout", None),
                               "name", "L5_UFLOW")
         task_layout = TaskLayout(
             name=f"{layout_name}/{self.unit_id}", sink=sink_spec,
@@ -236,7 +236,7 @@ class ArmExecutor:
         if reuse is not None and not reuse.applies(
                 self.unit_id, UnitTaskState.PLACING.name):
             reuse = None
-        controller = Stage4UnitController(
+        controller = FlowUnitController(
             sim=self.sim, scene=arm.view,
             materials=self.comp["materials"],
             conveyor=self.comp["conveyor"],

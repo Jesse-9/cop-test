@@ -625,7 +625,7 @@ class OrderService:
     @staticmethod
     def normalize_transport_fleet(value: object) -> str:
         """校验并规范化车队模式; 非法值在创建 run 前拒绝."""
-        from ..simulation.transport_fleet import normalize_fleet_mode
+        from ..domain.fleet_policy import normalize_fleet_mode
         try:
             return normalize_fleet_mode(value)
         except ValueError as exc:
@@ -655,7 +655,7 @@ class OrderService:
 
     @staticmethod
     def _fleet_policy_version() -> str:
-        from ..simulation.transport_fleet import FLEET_POLICY_VERSION
+        from ..domain.fleet_policy import FLEET_POLICY_VERSION
         return FLEET_POLICY_VERSION
 
     def _validate_fleet_for_artifact(self, artifact_id: str,
@@ -671,9 +671,8 @@ class OrderService:
 
     def fleet_status(self, artifact_id: str = "") -> dict:
         """返回可选车队模式及默认工件对 dual 的支持情况 (供 UI 禁用)."""
-        from ..simulation.transport_fleet import (DEFAULT_FLEET_MODE,
-                                                  FLEET_MODES,
-                                                  FLEET_POLICY_VERSION)
+        from ..domain.fleet_policy import (DEFAULT_FLEET_MODE, FLEET_MODES,
+                                           FLEET_POLICY_VERSION)
         reference = str(artifact_id or self.artifact_id or "").strip()
         resolved = ""
         available = False

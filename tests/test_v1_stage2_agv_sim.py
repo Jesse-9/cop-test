@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from flexible_factory.domain.materials import ItemType
-from flexible_factory.domain.tasks import (Stage4Task, TaskStatus,
+from flexible_factory.domain.tasks import (OperationTask, TaskStatus,
                                            make_task_from_operation)
 from flexible_factory.simulation import config as cfg
 from stage2_harness import drive, open_context, require_sim, write_evidence
@@ -38,7 +38,7 @@ def test_agv_reposition_then_loaded_transport():
 
         # ── 1. 空载调机 A→B ────────────────────────────────
         sim_time = coordinator._sim_time()
-        reposition = Stage4Task(
+        reposition = OperationTask(
             task_id="reposition_uid0_toB_leg1",
             kind=cfg.TASK_KIND_REPOSITION, uid=0, source="A",
             destination="B", dock="B", device="agv",

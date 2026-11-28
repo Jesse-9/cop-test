@@ -4,7 +4,7 @@
 只在 `FLEXIBLE_FACTORY_SIM=1` 且本机已启动 CoppeliaSim 4.10 (ZeroMQ
 Remote API) 时执行; 否则调用方 skip 并标注"未执行"。
 
-唯一 stepping owner 仍是 :meth:`Stage4Coordinator.step`; 本模块只准备
+唯一 stepping owner 仍是 :meth:`RunCoordinator.step`; 本模块只准备
 场景与任务, 然后反复调用协调器步进, 不直接调用 `sim.step()`。
 """
 
@@ -15,11 +15,11 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.application.lifecycle import LifecycleManager
 from flexible_factory.application.run import build_components_v1
 from flexible_factory.domain.materials import ItemType
-from flexible_factory.domain.tasks import Stage4Task, make_task_from_operation
+from flexible_factory.domain.tasks import OperationTask, make_task_from_operation
 from flexible_factory.simulation import config as cfg
 from flexible_factory.simulation import config_base as base
 from flexible_factory.simulation.component_builder import (
@@ -58,18 +58,18 @@ class Stage2Context:
 
     # ── 使用 ────────────────────────────────────────────────
 
-    def new_coordinator(self, **kwargs) -> Stage4Coordinator:
+    def new_coordinator(self, **kwargs) -> RunCoordinator:
         """构造协调器并抑制来源批次, 由测试显式注入任务."""
         kwargs.setdefault("logger", self.logger)
-        coordinator = Stage4Coordinator(self.sim, self.scene, self.comp,
+        coordinator = RunCoordinator(self.sim, self.scene, self.comp,
                                        **kwargs)
         coordinator._batch = {}
         coordinator.start(coordinator._sim_time())
         return coordinator
 
-    def inject_source(self, coordinator: Stage4Coordinator, *,
+    def inject_source(self, coordinator: RunCoordinator, *,
                       source_key: str, operation_id: str,
-                      uid: int = 1) -> Stage4Task:
+                      uid: int = 1) -> OperationTask:
         """在来源线入口生成一个物料并提交对应工序任务."""
         entry = coordinator._source_entries[source_key]
         spec = cfg.SOURCE_ITEMS[source_key]
@@ -89,7 +89,7 @@ class Stage2Context:
         coordinator._submit(task, sim_time)
         return task
 
-    def inject_tray_material(self, coordinator: Stage4Coordinator, *,
+    def inject_tray_material(self, coordinator: RunCoordinator, *,
                              uid: int, item_type: ItemType) -> str:
         """在 AGV 载台上放置一个已登记物料, 供载货路线测试."""
         sim = self.sim
@@ -181,7 +181,7 @@ def write_evidence(name: str, payload: dict,
     return str(path)
 
 
-def drive(coordinator: Stage4Coordinator, *,
+def drive(coordinator: RunCoordinator, *,
           should_stop: Optional[Callable[[], bool]] = None,
           max_steps: int = 20000,
           max_wall_s: float = 900.0) -> dict:

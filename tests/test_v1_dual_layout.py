@@ -4,7 +4,7 @@ import math
 
 from flexible_factory.simulation import config_base as base
 from flexible_factory.simulation import config_dual as cfg
-from flexible_factory.simulation.layout_dual import (L2_MIRROR, L3_SAME_SIDE, Stage3Layout,
+from flexible_factory.simulation.layout_dual import (L2_MIRROR, L3_SAME_SIDE, StationLayout,
                            UnitLayoutView, default_layout, layout_from_dict,
                            quat_from_yaw, screen_candidates, validate_layout,
                            yaw_from_quat)
@@ -75,7 +75,7 @@ def test_layout_roundtrip_and_digest_payload():
     restored = layout_from_dict(payload)
     assert restored.as_dict() == payload
     assert restored.unit("B").dock == cfg.AGV_DOCK_B
-    assert isinstance(layout, Stage3Layout)
+    assert isinstance(layout, StationLayout)
 
 
 def test_yaw_quaternion_roundtrip():

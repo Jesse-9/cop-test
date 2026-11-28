@@ -3,7 +3,7 @@ title: 阶段 5 剩余工作 — 设备状态、未启动工序改派与规则�
 type: plan
 status: proposed
 created: 2026-11-24
-updated: 2026-11-25
+updated: 2026-11-27
 scope: v1 UFLOW / 业务阶段 5 / WP2、WP3、WP6 / 未实施
 related:
   - ../../reports/production-flow/v1-stage-05-finite-recovery.md
@@ -35,8 +35,12 @@ related:
 3. 静态能力仍不能替代目标姿态 IK、碰撞和路径验证；只使用已通过 focused
    仿真的候选组合。
 
-**落点：** `domain/process_model.py`、`domain/scheduling.py` 的
-`DeviceView`、`application/coordinator.py` 的设备快照/事件接线；
+**落点：** `H-domain` 的
+[`process_model.py`](../../../../src/flexible_factory/domain/process_model.py)、
+[`scheduling.py`](../../../../src/flexible_factory/domain/scheduling.py) 中的
+`DeviceView`/候选决策；`H-application` 的
+[`coordinator.py`](../../../../src/flexible_factory/application/coordinator.py) 负责
+设备状态快照和事件接线。不得让 `H-domain` 依赖仿真句柄或 persistence。
 测试在 `tests/test_v1_scheduling.py`、`tests/test_v1_coordinator_scheduler.py`。
 
 **通过门槛：**覆盖可接单→故障/停用→可接单、未知状态阻止派工、过期证据
@@ -56,8 +60,10 @@ related:
 4. `RUNNING` 工序禁止通过 scheduler 改派；启动动作失败沿用明确失败/停止
    语义。
 
-**落点：** `domain/operation_runtime.py` 增加显式 revoke/reselect 生命周期；
-`domain/tasks.py`/`application/coordinator.py` 撤销未启动任务队列投影并接回
+**落点：** `H-domain` 的
+[`operation_runtime.py`](../../../../src/flexible_factory/domain/operation_runtime.py)
+增加显式 revoke/reselect 生命周期；[`tasks.py`](../../../../src/flexible_factory/domain/tasks.py)
+与 `H-application` 的 `coordinator.py` 维护任务队列投影并接回
 `domain/scheduling.py`；测试扩展 `tests/test_v1_operation_runtime.py`、
 `tests/test_v1_coordinator_scheduler.py`。
 

@@ -3,7 +3,7 @@ title: 已完成规划归档索引
 type: index
 status: archived
 created: 2026-11-25
-updated: 2026-11-25
+updated: 2026-11-27
 ---
 
 # 已完成规划归档索引
@@ -15,6 +15,14 @@ updated: 2026-11-25
 
 部分归档原文件包含已实施步骤和少量剩余工作；剩余工作已另行整理为活动规划，
 见下表“剩余工作”。归档文件保持原样，不因状态变化回写历史结论。
+
+## 架构整理
+
+| 归档规划 | 状态 | 报告 | 剩余工作 |
+|---|---|---|---|
+| [应用编排模块边界整理](architecture/application-module-boundaries.md) | implemented（WP0–WP4 选定单元） | [实施报告](../reports/architecture/v1-application-module-boundaries.md) | `SimulationGateway`/`bootstrap`/`use_cases` 等目标方向未实施，见报告 §7 |
+| [H 模块命名与阶段标签迁移](architecture/h-module-naming-migration.md) | implemented（H0–H4；H5 兼容别名保留） | [实施报告](../reports/architecture/v1-h-module-naming-migration.md) | 兼容别名删除条件见报告 §7；未执行 CoppeliaSim 实机验收 |
+| [场景契约与扩展验收收尾](architecture/scenario-contract-acceptance-closeout.md) | implemented（四步；纯逻辑/契约） | [实施报告](../reports/architecture/v1-scenario-contract-acceptance-closeout.md) | 新设备实例物理绑定、`ScenarioSpec` 写入入口和 CLI/HTTP 删除策略未实施，见报告 §6 |
 
 ## 生产流程
 

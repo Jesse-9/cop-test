@@ -4,7 +4,7 @@
 
   - :class:`OperationInstance` 是一次运行中**单道工序**的唯一状态记录. 阶段 0-1
     只保存生命周期字段; 阶段 3 起增加 run/recipe/route/依赖/输入输出上下文,
-    并继续作为 :class:`~flexible_factory.domain.tasks.Stage4Task` 的底层对象
+    并继续作为 :class:`~flexible_factory.domain.tasks.OperationTask` 的底层对象
     (任务上的同名字段是受控代理, 不存在第二份状态).
   - :class:`RecipeRunContext` 是一次有限批次的运行上下文 (run_id、recipe 版本、
     入口物料、选定 route variant). v1 不引入可持久化订单/MES 实体.
@@ -100,7 +100,7 @@ class OperationInstance:
 
     稳定字段 (`instance_id`/`template_id`/`kind`/`uid`/`source`/
     `destination`/`dock`/`device`) 创建后只读; 生命周期和时间字段由
-    :class:`~flexible_factory.domain.tasks.Stage4Task` 的受控属性或
+    :class:`~flexible_factory.domain.tasks.OperationTask` 的受控属性或
     :class:`OperationRuntime` 的窄接口写入.
 
     ``instance_id`` 是确定性组合 ``run_id:uid:operation_id``, 不依赖模板元组
@@ -220,7 +220,7 @@ class OperationInstance:
 # ═══════════════════════════════════════════════════════════════
 
 def legacy_device_id(template: OperationTemplate) -> str:
-    """工序模板 → 旧 ``Stage4Task.device`` 兼容标识."""
+    """工序模板 → 旧 ``OperationTask.device`` 兼容标识."""
     device_id = template.candidate_devices[0]
     if device_id.startswith("arm_"):
         return device_id.removeprefix("arm_")

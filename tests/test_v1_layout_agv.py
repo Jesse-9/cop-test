@@ -7,7 +7,7 @@ import math
 from flexible_factory.simulation import config_base as base
 from flexible_factory.simulation import config as cfg
 from flexible_factory.simulation.agv import make_route_spec, route_map
-from flexible_factory.simulation.layout import (UnitSpec4, arm_adjacency_pairs, default_layout,
+from flexible_factory.simulation.layout import (FlowUnitSpec, arm_adjacency_pairs, default_layout,
                            layout_from_dict, line_specs, rect_clearance,
                            validate_layout, zones_for_unit)
 
@@ -159,7 +159,7 @@ def test_rect_clearance_sign():
 def test_unit_spec_targets_within_reach():
     layout = default_layout()
     for spec in layout.units:
-        assert isinstance(spec, UnitSpec4)
+        assert isinstance(spec, FlowUnitSpec)
         for name, pose in spec.targets(layout.lines).items():
             distance = math.dist(spec.arm_base, pose)
             assert distance <= base.REACH_LIMIT, (spec.unit_id, name, distance)

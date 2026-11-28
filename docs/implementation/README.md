@@ -19,9 +19,9 @@
 
 | 主题 | 活动规划 |
 |---|---|
-| 架构整理 | [应用编排模块边界整理](plans/architecture/application-module-boundaries.md) · [扩展场景与设备拓扑边界](plans/architecture/scenario-extension-boundaries.md) |
+| 架构整理 | [扩展场景与设备拓扑边界](plans/architecture/scenario-extension-boundaries.md) |
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](plans/production-flow/v1-stage-05-remaining-work.md) |
-| 仿真模块维护 | [性能与命名](plans/simulation/simulation-code-optimization-remaining.md) |
+| 仿真模块维护 | [性能（模块命名已实施）](plans/simulation/simulation-code-optimization-remaining.md) |
 | 运动规划效率 | [全阶段路径缓存、P2/P3 与未覆盖运动段](plans/simulation/simulation-motion-planning-performance-remaining.md) |
 | 启动性能 | [P4 与剩余计时归因](plans/simulation/v1-startup-performance-optimization-remaining.md) |
 | 数据平台 | [资源目录与知识图谱剩余工作](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) · [数据库仪表盘优化](plans/data-platform/db-dashboard-frontend-optimization.md) · [仪表盘 UI 蓝图](plans/data-platform/db-dashboard-ui-blueprint.md) |
@@ -87,6 +87,19 @@
 | 报告 | [仿真模块代码优化报告](reports/simulation/v1-simulation-code-optimization.md) · [运动规划性能报告](reports/simulation/v1-motion-planning-performance.md) · [五臂路径回放扩展报告](reports/simulation/v1-all-arm-path-reuse.md) · [运行录像报告](reports/simulation/v1-simulation-recording.md) · [启动性能优化报告](reports/simulation/v1-startup-performance-optimization.md) |
 | 参考 | [仿真模块清单](reference/simulation/simulation-module-inventory.md) |
 | 证据 | [仿真工程证据](evidence/simulation/) |
+
+### 架构整理
+
+应用编排模块边界按职责逐个迁移；运行记录快照端口与验收只读投影已实施，其余
+大模块经复核暂不拆分。H 模块命名迁移已完成 H0–H4，旧阶段类名保留为兼容别名；
+场景契约验收收尾已完成设备增删预检、profile/snapshot 设备投影；场景拓扑扩展仍是
+活动规划，下一步是场景 JSON 与 `scenario validate/run` 最小闭环。
+
+| 类型 | 文档 |
+|---|---|
+| 活动方案 | [扩展场景与设备拓扑边界](plans/architecture/scenario-extension-boundaries.md) |
+| 归档方案 | [应用编排模块边界整理](archive-plans/architecture/application-module-boundaries.md) · [H 模块命名与阶段标签迁移](archive-plans/architecture/h-module-naming-migration.md) · [场景契约与扩展验收收尾](archive-plans/architecture/scenario-contract-acceptance-closeout.md) |
+| 报告 | [应用编排模块边界整理实施报告](reports/architecture/v1-application-module-boundaries.md) · [H 模块命名迁移实施报告](reports/architecture/v1-h-module-naming-migration.md) · [场景契约与扩展验收收尾实施报告](reports/architecture/v1-scenario-contract-acceptance-closeout.md) |
 
 ## 归档与维护规则
 

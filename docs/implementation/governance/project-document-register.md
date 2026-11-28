@@ -5,7 +5,7 @@ tags:
   - 类别/项目管理
   - 类别/实施计划
 created: 2026-11-05
-updated: 2026-11-24
+updated: 2026-11-27
 status: published
 ---
 
@@ -21,7 +21,7 @@ status: published
 | 项目治理 | `implementation/governance/` | 产品范围、决策、冻结基线和文档规则 |
 | 业务域规划 | `wiki/06-工业案例/柔性车间/` | 场景背景、工艺路线、领域对象、阶段目标和业务验收意图 |
 | 技术实施方案 | `implementation/plans/{architecture,production-flow,data-platform,simulation}/`（仅未实施）；`implementation/archive-plans/{主题}/`（已完成/部分实施原文件） | 活动规划只写剩余工作包、代码落点、测试门槛和回退条件；归档原文件只供追溯 |
-| 实施报告 | `implementation/reports/{product,production-flow,order-orchestration,data-platform,simulation}/` | 按产品或业务主题归档实际改动、测试/仿真结果、证据和未覆盖限制；不随规划移动 |
+| 实施报告 | `implementation/reports/{product,architecture,production-flow,order-orchestration,data-platform,simulation}/` | 按产品或业务主题归档实际改动、测试/仿真结果、证据和未覆盖限制；不随规划移动 |
 | 归档报告 | `implementation/archive-reports/` | 被完整取代的报告副本，不作为验收依据 |
 | 技术参考 | `implementation/reference/{data-platform,simulation}/` | 字段盘点、数据库查看与模块职责等实施输入，不作为验收结论 |
 | 验收材料 | `implementation/evidence/{production-flow,order-orchestration,data-platform}/`、`implementation/runs/` | 正式精简证据按主题归档；runs 为被忽略的临时运行输出 |
@@ -61,14 +61,16 @@ status: published
 
 | 技术方案 | 实施记录 | 当前状态 |
 |---|---|---|
-| [应用编排模块边界整理](../plans/architecture/application-module-boundaries.md) · [扩展场景与设备拓扑边界](../plans/architecture/scenario-extension-boundaries.md) | 前者以 `application/coordinator.py` 为首要候选，按职责分批迁移并保持运行契约；后者定义场景拓扑扩展与核心调度循环的协作边界 | proposed；均未实施，planner 拆分已有报告记录，不重复立项 |
+| [应用编排模块边界整理（归档）](../archive-plans/architecture/application-module-boundaries.md) · [扩展场景与设备拓扑边界](../plans/architecture/scenario-extension-boundaries.md) | 前者实施运行快照 DTO/记录端口、验收只读投影和车队策略导入收紧，见[实施报告](../reports/architecture/v1-application-module-boundaries.md)；后者规划场景 JSON、`scenario validate/run`、已注册设备实例增删接线和验收闭环 | 前者 implemented（WP0–WP4 选定单元；全量纯测试 843 passed / 8 skipped，未执行 CoppeliaSim 验收）；后者 proposed、未实施；planner 拆分已有报告记录，不重复立项 |
+| [H 模块命名与阶段标签迁移（归档）](../archive-plans/architecture/h-module-naming-migration.md) | 引入 `H_MODULE_IDS`/`MODULE_NAMING_VERSION`，核心类改为职责名并保留兼容别名，manifest schema 升到 2.1，运行快照增加模块元数据，见[实施报告](../reports/architecture/v1-h-module-naming-migration.md) | 历史命名迁移 H0–H4 已有实施记录；H5 兼容别名保留，删除条件见报告 §7；全量纯测试 856 passed / 8 skipped，未执行 CoppeliaSim 实机验收；冻结 `config_digest` 与契约 ID 未变 |
+| [场景契约与扩展验收收尾（归档）](../archive-plans/architecture/scenario-contract-acceptance-closeout.md) | 设备增删预检、`SceneCapabilities.devices`、`RunSnapshot.devices` 和 `validate_scenario_catalog`，见[实施报告](../reports/architecture/v1-scenario-contract-acceptance-closeout.md) | implemented（四步纯逻辑/契约验收；全量 866 passed / 8 skipped，未执行 CoppeliaSim 实机验收）；新设备实例物理绑定、`ScenarioSpec` 写入入口和 CLI/HTTP 删除策略未实施，见报告 §6 |
 | [资源目录数据库化与知识图谱（归档）](../archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md) · [剩余工作](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) | [字段盘点](../reference/data-platform/static-catalog-field-inventory.md)、[目录持久化](../reports/data-platform/v1-catalog-persistence.md)、[运行记录](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱导入](../reports/data-platform/v1-knowledge-graph-import.md) | 阶段 0–5 已有实施记录；阶段 6 部分实施；活动规划只保留语义融合、运维、Q5/Q6 |
 | [混线生产灵活性扩展示范](../archive-plans/production-flow/v1-mixed-production-flexibility-demo.md) | [有限批次配比实施报告](../reports/production-flow/v1-mixed-production-flexibility-demo.md) | WP1/WP2 已实施并实机验收；WP3/WP4 为条件包 |
 | Neo4j 图谱混线装配 MVP | [实施方案](../archive-plans/production-flow/v1-neo4j-assembly-mixed-line-mvp.md)、[实施报告](../reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md)、[订单 fixture 与复现](../reference/production-flow/assembly-mvp/README.md) | WP0–WP3 已实施；两产品在同一实验场景交替实机通过；多订单并发与真实装配未实现 |
 | [仿真与运动规划性能（归档）](../archive-plans/simulation/simulation-motion-planning-performance.md) · [剩余工作](../plans/simulation/simulation-motion-planning-performance-remaining.md) | [实施报告](../reports/simulation/v1-motion-planning-performance.md)、[focused 证据](../evidence/simulation/v1_motion_path_reuse_20261120.json) | partially-implemented；P0 计时字段与 P1 固定路径回放已落地；固定 A 臂 `PLACING` 段 focused 实机对照通过；抓取/转运段、第二个动作、P2/P3 未执行 |
 | [五臂固定路径回放扩展（归档）](../archive-plans/simulation/v1-all-arm-path-reuse-extension.md) | [实施报告](../reports/simulation/v1-all-arm-path-reuse.md)、[full_flow 证据](../evidence/simulation/v1_full_flow_path_reuse_20261121.json) | implemented；五臂 `PLACING`、`run --path-reuse`、`docs/path_library`；v005 full_flow 9 次查找/7 次回放/2 次 B/D 回退，A/C/E `planner_calls=0`，两次 acceptance 均通过；其他运动段、订单 runner、P2/P3 未纳入 |
 | [v1 启动性能优化（归档）](../archive-plans/simulation/v1-startup-performance-optimization.md) · [剩余工作](../plans/simulation/v1-startup-performance-optimization-remaining.md) | [启动阶段计时工具](../../../tools/measure_startup_stages.py)、[实施报告](../reports/simulation/v1-startup-performance-optimization.md)、[计时证据](../evidence/simulation/)、[使用指南](../../wiki/98-ProjectUsage/USAGE.md) | partially-implemented；P1/P2、P3 子集臂已实施；P4 长驻 worker 复用与计时归因仍为活动规划 |
-| [仿真模块代码优化（归档）](../archive-plans/simulation/simulation-code-optimization-plan.md) · [剩余工作](../plans/simulation/simulation-code-optimization-remaining.md) | [实施报告](../reports/simulation/v1-simulation-code-optimization.md)、[模块清单](../reference/simulation/simulation-module-inventory.md) | P1/P2、P3 5.1/5.3 与第 6 节已实施并离线验证；5.2 异常路径回滚已移出规划，5.3 性能优化和模块命名为活动规划 |
+| [仿真模块代码优化（归档）](../archive-plans/simulation/simulation-code-optimization-plan.md) · [剩余工作](../plans/simulation/simulation-code-optimization-remaining.md) | [实施报告](../reports/simulation/v1-simulation-code-optimization.md)、[模块清单](../reference/simulation/simulation-module-inventory.md) | P1/P2、P3 5.1/5.3 与第 6 节已实施并离线验证；5.2 异常路径回滚已移出规划，5.3 性能优化为活动规划；模块命名已由 [H 模块迁移](../reports/architecture/v1-h-module-naming-migration.md) 完成 |
 | [v1 运行录像](../reports/simulation/v1-simulation-recording.md) | [使用指南](../../wiki/98-ProjectUsage/USAGE.md) | implemented（离线）；`run`/`order start`/`api serve` 的 `--record*` 与前端启动开关、Range 视频接口；后端 813 passed / 8 skipped，前端 16 passed；已完成 20 s 实机短片验证，完整 full_flow 录像未执行 |
 
 ## 命名约定

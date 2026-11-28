@@ -86,6 +86,11 @@ related:
 
 ## 代码落点
 
+本工具目前仍由 `tools/` 下的 Python 生成器和静态 HTML 模板组成，不是已落地的
+`H-frontend` Python 包。生成器以只读方式检查 `H-persistence` 管理的 SQLite 数据；
+如将来抽成独立前端项目，应在单独工作包中定义构建与数据契约，不把在线 API 或
+仿真控制引入本规划。
+
 - `tools/db_dashboard_template.html`：页面结构、设计 token、导航、过滤和视图状态。
 - `tools/db_dashboard.py`：仅当 UI 需要现有 payload 中确实缺失的摘要/错误元数据时补字段；保持数据库只读，避免为视觉调整扩大 SQL 查询。
 - `tests/test_v1_db_dashboard.py`：验证模板 payload 安全嵌入、必要区块标识和页面状态渲染；继续使用现有数据库构建测试，不复制每个区块的数据字段断言。

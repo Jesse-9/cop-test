@@ -22,7 +22,7 @@ from flexible_factory.simulation.layout import default_layout
 
 
 class _Scene:
-    stage4_layout = default_layout()
+    flow_layout = default_layout()
 
 
 # ═══════════════════════════════════════════════════════════════

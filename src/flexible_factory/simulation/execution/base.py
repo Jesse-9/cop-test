@@ -27,7 +27,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Optional, Protocol
 
 from ...domain.process_model import OperationTemplate
-from ...domain.tasks import Stage4Task
+from ...domain.tasks import OperationTask
 from ...util import jsonable
 
 if TYPE_CHECKING:                       # 仅类型标注, 避免与 agv.py 循环导入
@@ -62,7 +62,7 @@ class ExecutionRequest:
     """
 
     operation: Optional[OperationTemplate]
-    task: Stage4Task
+    task: OperationTask
     device_id: str
     uid: Optional[int]
     task_id: str
@@ -86,9 +86,11 @@ class ExecutionReport:
     failure_code: str = ""
     detail: dict = field(default_factory=dict)
     evidence: dict = field(default_factory=dict)
+    module_id: str = "h-simulation"
 
     def as_dict(self) -> dict:
         return {
+            "module_id": self.module_id,
             "execution_id": self.execution_id,
             "device_id": self.device_id,
             "operation_id": self.operation_id,

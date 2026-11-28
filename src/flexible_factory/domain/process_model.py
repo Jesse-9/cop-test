@@ -25,7 +25,7 @@ from .materials import ItemType
 
 
 class ProcessModelError(RuntimeError):
-    code = "STAGE4_PROCESS_MODEL"
+    code = "PROCESS_MODEL"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -36,9 +36,9 @@ class ProcessModelError(RuntimeError):
 
 WORK_STEP_TEMPLATES = {
     "conveyor_pickup": "从传送带停止区按 UID 取料 "
-                       "(Stage4UnitController source=conveyor)",
+                       "(FlowUnitController source=conveyor)",
     "arm_pick_place": "机械臂吸附/转运/放置 "
-                      "(Stage4UnitController 状态机与 IK/碰撞检查)",
+                      "(FlowUnitController 状态机与 IK/碰撞检查)",
     "agv_route": "AGV 轮速路线 (AGVRouteController4)",
     "logical_join": "逻辑配对 (MaterialRegistry.commit_pair / "
                     "commit_join)",
@@ -46,9 +46,9 @@ WORK_STEP_TEMPLATES = {
 
 COMPLETION_VERIFIERS = {
     "unit_handoff_verified": "协调器校验 UID/类型/位姿/物理属性后提交 "
-                             "(Stage4Coordinator._verify_unit_task)",
+                             "(RunCoordinator._verify_unit_task)",
     "agv_route_verified": "协调器校验停靠/航向/载荷滑移 "
-                          "(Stage4Coordinator._verify_route)",
+                          "(RunCoordinator._verify_route)",
     "join_pair_committed": "MaterialRegistry 原子消费两条父 UID 并生成 "
                            "FINAL (commit_join)",
 }
@@ -466,20 +466,26 @@ class ProcessCatalog:
 
     # ── 校验 ────────────────────────────────────────────────
 
-    def validate(self) -> dict:
+    def validate(self, *, optional_missing_devices=()) -> dict:
         """校验目录; 有错误时抛出 ProcessModelError.
 
         所有错误信息带 recipe/operation 定位. 返回的报告用于证据输出.
+        ``optional_missing_devices`` 只用于扩展场景预检: 已明确删除的设备
+        ID 不再作为未知设备报错, 但每个工序必须至少保留一个可用候选;
+        默认空集合保持生产目录的严格语义.
         """
-        report = self.validate_report()
+        report = self.validate_report(
+            optional_missing_devices=optional_missing_devices)
         if not report["ok"]:
             raise ProcessModelError(
                 "工艺目录校验失败:\n" + "\n".join(report["errors"]))
         return report
 
-    def validate_report(self) -> dict:
+    def validate_report(self, *, optional_missing_devices=()) -> dict:
         errors: list[str] = []
         checks: list[dict] = []
+        optional_missing = frozenset(
+            str(value) for value in optional_missing_devices)
 
         def check(name: str, ok: bool, detail: str = "") -> None:
             checks.append({"name": name, "ok": bool(ok), "detail": detail})
@@ -497,9 +503,11 @@ class ProcessCatalog:
         self._check_unique_ids(err, check)
 
         for recipe in self.recipes:
-            self._check_recipe(recipe, err, check)
+            self._check_recipe(recipe, err, check,
+                               optional_missing_devices=optional_missing)
 
         return {"ok": not errors, "errors": errors, "checks": checks,
+                "optional_missing_devices": sorted(optional_missing),
                 "version": self.version}
 
     def _check_unique_ids(self, err, check) -> None:
@@ -547,7 +555,8 @@ class ProcessCatalog:
                     err(f"设备 {device.id!r} 默认线 "
                         f"{device.default_line_id!r} 不在资源表中")
 
-    def _check_recipe(self, recipe: RecipeSpec, err, check) -> None:
+    def _check_recipe(self, recipe: RecipeSpec, err, check, *,
+                      optional_missing_devices=frozenset()) -> None:
         rid = recipe.id
         check(f"recipe:{rid}:identity",
               bool(recipe.id and recipe.version and recipe.product_type),
@@ -581,7 +590,9 @@ class ProcessCatalog:
 
         operation_index = {op.id: op for op in recipe.operations}
         for op in recipe.operations:
-            self._check_operation(recipe, op, operation_index, err, check)
+            self._check_operation(
+                recipe, op, operation_index, err, check,
+                optional_missing_devices=optional_missing_devices)
 
         self._check_dependency_graph(recipe, operation_index, err, check)
         if recipe.direct_input:
@@ -593,7 +604,8 @@ class ProcessCatalog:
         self._check_join(recipe, operation_index, err, check)
 
     def _check_operation(self, recipe: RecipeSpec, op: OperationTemplate,
-                         operation_index: dict, err, check) -> None:
+                         operation_index: dict, err, check, *,
+                         optional_missing_devices=frozenset()) -> None:
         rid, oid = recipe.id, op.id
         check(f"operation:{oid}:identity",
               bool(op.id and op.kind and op.semantics),
@@ -616,14 +628,20 @@ class ProcessCatalog:
 
         if not op.candidate_devices:
             err("缺少候选设备", rid, oid)
+        present_candidates: list[str] = []
+        missing_optional: list[str] = []
         for device_id in op.candidate_devices:
             device_rows = self._device_rows.get(device_id, [])
             if not device_rows:
-                err(f"未知设备: {device_id!r}", rid, oid)
+                if device_id in optional_missing_devices:
+                    missing_optional.append(str(device_id))
+                else:
+                    err(f"未知设备: {device_id!r}", rid, oid)
                 continue
             if len(device_rows) > 1:
                 err(f"重复 device id: {device_id!r}", rid, oid)
                 continue
+            present_candidates.append(str(device_id))
             device = device_rows[0]
             if device.kind != op.executor_kind:
                 err(f"设备 {device_id!r} 类型 {device.kind!r} 与工序执行器 "
@@ -634,6 +652,14 @@ class ProcessCatalog:
             if op.capability not in device.capabilities:
                 err(f"设备 {device_id!r} 缺少能力 {op.capability!r}",
                     rid, oid)
+
+        if op.candidate_devices and not present_candidates:
+            err(f"缺少可用候选设备 "
+                f"(candidates={list(op.candidate_devices)})", rid, oid)
+        if missing_optional:
+            check(f"operation:{oid}:optional_devices_missing", True,
+                  f"missing={sorted(missing_optional)} "
+                  f"remaining={sorted(present_candidates)}")
 
         capability_rows = self._capability_rows.get(op.capability, [])
         if not capability_rows:

@@ -29,7 +29,7 @@ from ..artifacts import store as sa
 from ..simulation import config as cfg
 from ..simulation import contract
 from ..simulation.layout import layout_from_dict
-from ..simulation.scene import adopt_stage4_scene
+from ..simulation.scene import adopt_flow_scene
 from ..simulation.scene_base import (build_validation_context,
                                      clear_scene_index)
 from ..util import (append_jsonl, jsonable, read_json,
@@ -469,7 +469,7 @@ class LifecycleManager:
             payload = self.session.built_layout or {}
         if payload is None:
             return None
-        self.scene = adopt_stage4_scene(
+        self.scene = adopt_flow_scene(
             self.sim, layout=layout_from_dict(payload))
         return self.scene
 
@@ -590,19 +590,19 @@ class LifecycleManager:
             raise sa.ArtifactNotFoundError(str(parent_scene))
 
         from ..simulation.layout_dual import layout_from_dict as s3_layout
-        from ..simulation.scene_dual import adopt_stage3_scene
-        from ..simulation.scene import build_stage4_scene
+        from ..simulation.scene_dual import adopt_station_scene
+        from ..simulation.scene import build_flow_scene
 
         try:
             self.sim.loadScene(str(parent_scene))
             self._ensure_stopped("build")
-            base_scene = adopt_stage3_scene(
+            base_scene = adopt_station_scene(
                 self.sim, layout=s3_layout(parent_layout))
             target_layout = layout or None
             if target_layout is None:
                 from ..simulation.layout import default_layout
                 target_layout = default_layout()
-            scene = build_stage4_scene(self.sim, base_scene,
+            scene = build_flow_scene(self.sim, base_scene,
                                        layout=target_layout)
             if profile == mvp_domain.PROFILE:
                 mvp_scene.build_extension(self.sim, scene)
@@ -694,7 +694,7 @@ class LifecycleManager:
             raise
         self._ensure_stopped("load")
         try:
-            scene = adopt_stage4_scene(
+            scene = adopt_flow_scene(
                 self.sim,
                 layout=layout_from_dict(artifact.manifest.get("layout") or {}))
         except Exception as exc:
@@ -852,7 +852,7 @@ class LifecycleManager:
         try:
             self.sim.loadScene(str(partial))
             self._ensure_stopped("save")
-            loaded_scene = adopt_stage4_scene(
+            loaded_scene = adopt_flow_scene(
                 self.sim,
                 layout=layout_from_dict(manifest.get("layout") or {}))
             context = build_validation_context(self.sim, loaded_scene)

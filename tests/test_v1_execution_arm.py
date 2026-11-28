@@ -1,6 +1,6 @@
 """阶段 2 步骤 3: 机械臂执行适配器的状态与证据映射 (不需要 CoppeliaSim).
 
-用假控制器替换 `Stage4UnitController`, 只验证 adapter 的契约:
+用假控制器替换 `FlowUnitController`, 只验证 adapter 的契约:
 `start` 立即返回、`pre/post_tick` 转发、`poll` 三态映射、证据键与释放。
 真实控制器的 IK/碰撞/吸盘路径由 focused 仿真测试覆盖。
 """
@@ -69,7 +69,7 @@ class _StubArmExecutor(ArmExecutor):
 
 
 class _EmptyScene:
-    stage4_layout = None
+    flow_layout = None
 
 
 class _EmptyComp:

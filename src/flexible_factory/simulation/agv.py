@@ -498,7 +498,7 @@ class _TurnLegController:
             "failure_reason": self.failure_reason,
             "spec": self.leg.as_dict(),
             "metrics": self.metrics.as_dict(),
-            "version": cfg.STAGE4_AGV_ROUTE_VERSION,
+            "version": cfg.FLOW_AGV_ROUTE_VERSION,
         }
 
 
@@ -720,7 +720,7 @@ class AGVRouteController4:
             "spec": self.spec.as_dict(),
             "metrics": self.metrics.as_dict(),
             "legs": list(self._leg_summaries),
-            "version": cfg.STAGE4_AGV_ROUTE_VERSION,
+            "version": cfg.FLOW_AGV_ROUTE_VERSION,
         }
         return data
 
@@ -751,7 +751,7 @@ def route_map(layout) -> dict:
                         if spec.straight_legs else [],
             })
     return {
-        "version": cfg.STAGE4_AGV_ROUTE_VERSION,
+        "version": cfg.FLOW_AGV_ROUTE_VERSION,
         "nodes": {key: list(value)
                   for key, value in layout.agv_nodes.items()},
         "edges": [{"start": edge.start, "end": edge.end,

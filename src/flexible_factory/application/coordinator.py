@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
 from .. import spec
+from ..modules import module_metadata
 from ..util import stable_digest
 
 from ..simulation import config_base as base
@@ -61,15 +62,17 @@ from ..domain.resources import ResourceTable
 from ..domain.scheduling import (SCHEDULER_POLICY_VERSION, DeviceView,
                                  MaterialView, OperationView,
                                  SchedulingSnapshot, plan_ready)
-from ..simulation.transport_fleet import (Cart2VehicleAdapter, FleetConfig,
-                                          VehicleRuntime,
+from ..domain.fleet_policy import FleetConfig
+from ..simulation.transport_fleet import (Cart2VehicleAdapter, VehicleRuntime,
                                           build_cart2_runtime, park_cart2)
-from ..simulation.scene import Stage4Scene
-from ..domain.tasks import (Stage4Task, TaskQueue, TaskStatus,
+from ..simulation.scene import FlowScene
+from ..domain.tasks import (OperationTask, TaskQueue, TaskStatus,
                             make_task_from_operation)
 from ..simulation.device_binding import DeviceBindingError, binding_for
-from ..simulation.unit_controller import (SinkSpec, Stage4UnitController,
-                                      agv_material_position)
+from ..simulation.unit_controller import (SinkSpec, FlowUnitController,
+                                          agv_material_position)
+from .acceptance import (max_concurrent_tasks, no_preemption,
+                         priority_acceptance, scheduler_acceptance)
 from .batch import expected_flow_counts, validate_batch
 
 
@@ -80,7 +83,7 @@ _SOURCE_ITEMS_BY_ZONE.update(mvp_scene.order_sources())
 
 
 class CoordinatorError(RuntimeError):
-    code = "STAGE4_COORDINATOR"
+    code = "RUN_COORDINATOR"
 
 
 @dataclass
@@ -93,7 +96,7 @@ class ControllerRecord:
     execution_id: str
 
     @property
-    def controller(self) -> Stage4UnitController:
+    def controller(self) -> FlowUnitController:
         controller = self.executor.controller
         if controller is None:
             raise CoordinatorError(
@@ -101,10 +104,10 @@ class ControllerRecord:
         return controller
 
 
-class Stage4Coordinator:
-    """阶段四唯一调度器; 不直接写车体/关节位姿."""
+class RunCoordinator:
+    """v1 运行唯一调度器; 不直接写车体/关节位姿."""
 
-    def __init__(self, sim, scene: Stage4Scene, comp, *,
+    def __init__(self, sim, scene: FlowScene, comp, *,
                  scenario: str = cfg.SCENARIO_FULL_FLOW,
                  fault: str = cfg.FAULT_NONE,
                  logger=None, on_controller=None,
@@ -113,7 +116,7 @@ class Stage4Coordinator:
                  fleet_mode: str = "single",
                  order_plan: Optional[CompiledOrder] = None,
                  path_reuse: Optional[object] = None) -> None:
-        if scenario not in cfg.STAGE4_SCENARIOS:
+        if scenario not in cfg.FLOW_SCENARIOS:
             raise CoordinatorError(f"未知 scenario: {scenario!r}")
         # 批次只影响本次运行的来源数量; 显式输入在创建任何任务前校验,
         # 缺省时严格沿用 scenario 默认批次. 订单模式不使用固定批次.
@@ -138,7 +141,7 @@ class Stage4Coordinator:
         self.ik = comp["ik"]
         self.suction = comp["suction"]
         self.conveyor = comp["conveyor"]
-        self.layout = scene.stage4_layout
+        self.layout = scene.flow_layout
         self.lines = line_specs()
         self.logger = logger
         self.on_controller = on_controller
@@ -202,7 +205,7 @@ class Stage4Coordinator:
                     "需要双车请加 --transport-fleet dual")
         self.controllers: dict[str, ControllerRecord] = {}
         self.controller_history: list[dict] = []
-        self.route_task: Optional[Stage4Task] = None
+        self.route_task: Optional[OperationTask] = None
         self.route_execution_id = ""
         self.agv_at_dock = cfg.AGV_INITIAL_DOCK
         self.agv_history: list[dict] = []
@@ -270,7 +273,7 @@ class Stage4Coordinator:
         self.fleet["agv_1"].at_dock = str(value)
 
     @property
-    def route_task(self) -> Optional[Stage4Task]:
+    def route_task(self) -> Optional[OperationTask]:
         return self.fleet["agv_1"].route_task
 
     @route_task.setter
@@ -837,7 +840,7 @@ class Stage4Coordinator:
                 row["execution_id"] = str(execution_id)
                 return
 
-    def _note_resource_result(self, task: Stage4Task, *,
+    def _note_resource_result(self, task: OperationTask, *,
                               acquired: bool, resources=(),
                               busy: str = "", owner: str = "") -> None:
         """把 ``acquire_all()`` 的结果回填到派工决策 (同一 dict 也是事件 detail)."""
@@ -859,7 +862,7 @@ class Stage4Coordinator:
     # 运行图状态迁移 (实例是唯一状态所有者)
     # ═══════════════════════════════════════════════════════
 
-    def _mark_started(self, task: Stage4Task, sim_time: float,
+    def _mark_started(self, task: OperationTask, sim_time: float,
                       execution_id: str = "") -> None:
         """配方工序经 runtime 启动; 空载调机仍走队列."""
         if task.runtime_backed:
@@ -868,7 +871,7 @@ class Stage4Coordinator:
         else:
             self.queue.start(task.task_id, sim_time)
 
-    def _commit_operation(self, task: Stage4Task, sim_time: float,
+    def _commit_operation(self, task: OperationTask, sim_time: float,
                           evidence: Optional[dict] = None) -> None:
         """成功唯一边界: 执行完成 + 应用层验证 + 物料账本都成功后才 DONE."""
         if task.runtime_backed:
@@ -878,7 +881,7 @@ class Stage4Coordinator:
         else:
             self.queue.done(task.task_id, sim_time, evidence)
 
-    def _fail_operation(self, task: Stage4Task, sim_time: float, reason: str,
+    def _fail_operation(self, task: OperationTask, sim_time: float, reason: str,
                         evidence: Optional[dict] = None, *,
                         failure_code: str = "") -> None:
         if task.runtime_backed:
@@ -888,7 +891,7 @@ class Stage4Coordinator:
         else:
             self.queue.fail(task.task_id, sim_time, reason, evidence)
 
-    def _operation(self, task: Stage4Task) -> OperationTemplate:
+    def _operation(self, task: OperationTask) -> OperationTemplate:
         """任务 → 默认工艺模板; 调机等动态任务没有模板."""
         if task.operation.template_id:
             return self._template(task.operation.template_id)
@@ -900,14 +903,18 @@ class Stage4Coordinator:
             return self.catalog.operation(template_id)
         return self.catalog.operation(template_id, self.recipe.id)
 
+    def _executor_kind(self, template_id: str) -> str:
+        """验收投影用的模板执行类别; 保持模板查找在协调器内唯一."""
+        return self._template(template_id).executor_kind
+
     def _operation_or_none(
-            self, task: Stage4Task) -> Optional[OperationTemplate]:
+            self, task: OperationTask) -> Optional[OperationTemplate]:
         try:
             return self._operation(task)
         except Exception:
             return None
 
-    def _task_consumes_line(self, task: Stage4Task, line_id: str) -> bool:
+    def _task_consumes_line(self, task: OperationTask, line_id: str) -> bool:
         template = self._operation_or_none(task)
         return template is not None and any(
             port.zone == line_id for port in template.inputs)
@@ -922,7 +929,7 @@ class Stage4Coordinator:
             if template.kind not in kinds:
                 kinds.append(template.kind)
             priorities[template.kind] = int(template.priority)
-        candidates: list[Stage4Task] = []
+        candidates: list[OperationTask] = []
         for kind in kinds:
             candidates.extend([
                 task for task in self.queue.by_kind(kind)
@@ -963,7 +970,7 @@ class Stage4Coordinator:
             self._start_unit_task(task, unit_id, sim_time)
             return
 
-    def _preconditions(self, task: Stage4Task) -> tuple[bool, str]:
+    def _preconditions(self, task: OperationTask) -> tuple[bool, str]:
         template = self._operation(task)
         flow = self.flow.by_uid(task.uid)
         if flow is None:
@@ -997,14 +1004,14 @@ class Stage4Coordinator:
             return False, "UID_NOT_REGISTERED"
         return True, ""
 
-    def _source_zone(self, task: Stage4Task) -> str:
+    def _source_zone(self, task: OperationTask) -> str:
         return self._operation(task).inputs[0].zone
 
-    def _destination_zone(self, task: Stage4Task) -> str:
+    def _destination_zone(self, task: OperationTask) -> str:
         template = self._operation(task)
         return template.output.zone if template.output else ""
 
-    def _start_unit_task(self, task: Stage4Task, unit_id: str,
+    def _start_unit_task(self, task: OperationTask, unit_id: str,
                          sim_time: float) -> None:
         """组装执行请求并交给 ArmExecutor; 协调器只记账与派发."""
         template = self._operation(task)
@@ -1078,7 +1085,7 @@ class Stage4Coordinator:
         except ExecutorError as exc:
             raise CoordinatorError(str(exc)) from exc
 
-    def _note_wait(self, task: Stage4Task, sim_time: float,
+    def _note_wait(self, task: OperationTask, sim_time: float,
                    reason: str) -> None:
         if task.runtime_backed:
             previous = task.phase
@@ -1103,26 +1110,26 @@ class Stage4Coordinator:
                 self._wait_reason[task.task_id] = reason
             task.phase = f"WAITING: {reason}"
 
-    def _set_phase(self, task: Stage4Task, phase: str) -> None:
+    def _set_phase(self, task: OperationTask, phase: str) -> None:
         if task.runtime_backed:
             self.op_runtime.record_phase(task.instance_id, phase)
         else:
             task.phase = str(phase)
 
-    def _record_resources(self, task: Stage4Task,
+    def _record_resources(self, task: OperationTask,
                           resources) -> None:
         if task.runtime_backed:
             self.op_runtime.record_resources(task.instance_id, resources)
         else:
             task.resources = list(resources)
 
-    def _record_upgraded(self, task: Stage4Task, upgraded: bool) -> None:
+    def _record_upgraded(self, task: OperationTask, upgraded: bool) -> None:
         if task.runtime_backed:
             self.op_runtime.record_upgraded(task.instance_id, upgraded)
         else:
             task.upgraded = bool(upgraded)
 
-    def _block_task(self, task: Stage4Task, sim_time: float,
+    def _block_task(self, task: OperationTask, sim_time: float,
                     reason: str) -> bool:
         """阻塞任务; runtime-backed 走 OperationRuntime 窄接口."""
         if task.runtime_backed:
@@ -1135,14 +1142,14 @@ class Stage4Coordinator:
         self.queue.block(task.task_id, sim_time, reason)
         return True
 
-    def _unblock_task(self, task: Stage4Task, sim_time: float,
+    def _unblock_task(self, task: OperationTask, sim_time: float,
                       reason: str) -> None:
         if task.runtime_backed:
             self.op_runtime.mark_resumed(task.instance_id, sim_time, reason)
         else:
             self.queue.unblock(task.task_id, sim_time, reason)
 
-    def _fail_task(self, task: Stage4Task, sim_time: float,
+    def _fail_task(self, task: OperationTask, sim_time: float,
                    reason: str) -> None:
         if task.runtime_backed:
             self.op_runtime.mark_failed(task.instance_id, reason, sim_time)
@@ -1264,7 +1271,7 @@ class Stage4Coordinator:
         return tuple(resources)
 
     def _ensure_reposition(self, uid: int, dock: str, sim_time: float,
-                           target_task: Stage4Task,
+                           target_task: OperationTask,
                            runtime: VehicleRuntime) -> bool:
         """确保该车空载前往 dock; 已有同目标 internal 任务则复用."""
         for task in self.queue.by_kind(cfg.TASK_KIND_REPOSITION):
@@ -1274,7 +1281,7 @@ class Stage4Coordinator:
                 return self._try_start_reposition(task, dock, sim_time,
                                                   runtime)
         serial = self.queue.next_serial()
-        task = Stage4Task(
+        task = OperationTask(
             task_id=f"reposition_uid{uid}_to{dock}_leg{serial}",
             kind=cfg.TASK_KIND_REPOSITION, uid=uid,
             source=runtime.at_dock, destination=dock,
@@ -1291,7 +1298,7 @@ class Stage4Coordinator:
                             "from": runtime.at_dock, "to": dock})
         return self._try_start_reposition(task, dock, sim_time, runtime)
 
-    def _try_start_reposition(self, task: Stage4Task, dock: str,
+    def _try_start_reposition(self, task: OperationTask, dock: str,
                               sim_time: float,
                               runtime: VehicleRuntime) -> bool:
         spec = make_route_spec(self.layout, runtime.at_dock, dock,
@@ -1311,7 +1318,7 @@ class Stage4Coordinator:
         self._record_resources(task, self._route_resources(spec))
         return self._launch_route(task, spec, sim_time, runtime)
 
-    def _start_transport(self, task: Stage4Task, origin: str,
+    def _start_transport(self, task: OperationTask, origin: str,
                          destination: str, sim_time: float,
                          runtime: VehicleRuntime) -> bool:
         template = self._operation_or_none(task)
@@ -1350,7 +1357,7 @@ class Stage4Coordinator:
         self._record_resources(task, self._route_resources(spec))
         return self._launch_route(task, spec, sim_time, runtime)
 
-    def _launch_route(self, task: Stage4Task, spec, sim_time: float,
+    def _launch_route(self, task: OperationTask, spec, sim_time: float,
                       runtime: VehicleRuntime) -> bool:
         try:
             execution_id = runtime.executor.start(ExecutionRequest(
@@ -1492,7 +1499,7 @@ class Stage4Coordinator:
     # ── 故障分类与局部隔离 ─────────────────────────────────
 
     def _handle_unit_failure(self, unit_id: str, record: ControllerRecord,
-                             task: Stage4Task, report, sim_time: float
+                             task: OperationTask, report, sim_time: float
                              ) -> None:
         """按结构化 failure_code 分流 NODE/GLOBAL; 不解析错误字符串."""
         code = str(report.failure_code or
@@ -1539,7 +1546,7 @@ class Stage4Coordinator:
             pass
 
     def _confirm_node_local_safety(
-            self, task: Stage4Task, report) -> tuple[bool, dict]:
+            self, task: OperationTask, report) -> tuple[bool, dict]:
         """确认节点失败已停止且物料/账本/资源状态可核实."""
         safe: dict = {
             "executor_stopped": bool(report.finished),
@@ -1572,7 +1579,7 @@ class Stage4Coordinator:
         })
         return True, safe
 
-    def _apply_node_failure(self, task: Stage4Task, record: ControllerRecord,
+    def _apply_node_failure(self, task: OperationTask, record: ControllerRecord,
                             code: str, reason: str, sim_time: float,
                             device_id: str, safe_state: dict,
                             evidence: dict) -> None:
@@ -1633,7 +1640,7 @@ class Stage4Coordinator:
             detail=record_row)
 
     def _global_failure(self, code: str, reason: str, sim_time: float, *,
-                        task: Optional[Stage4Task] = None,
+                        task: Optional[OperationTask] = None,
                         device_id: str = "",
                         evidence: Optional[dict] = None,
                         safe_state: Optional[dict] = None,
@@ -1666,8 +1673,8 @@ class Stage4Coordinator:
 
     # ── 单任务校验 ──────────────────────────────────────────
 
-    def _verify_unit_task(self, task: Stage4Task,
-                          controller: Stage4UnitController,
+    def _verify_unit_task(self, task: OperationTask,
+                          controller: FlowUnitController,
                           unit_id: str) -> tuple[bool, str, dict]:
         template = self._operation(task)
         evidence = {
@@ -1732,7 +1739,7 @@ class Stage4Coordinator:
                 pass
         return tuple(sink.material_pose[:3])
 
-    def _commit_unit_result(self, task: Stage4Task, unit_id: str,
+    def _commit_unit_result(self, task: OperationTask, unit_id: str,
                             sim_time: float,
                             evidence: Optional[dict] = None) -> bool:
         """把验证通过的放置结果提交为物料账本, 再确认工序 DONE.
@@ -1793,7 +1800,7 @@ class Stage4Coordinator:
         self._commit_operation(task, sim_time, dict(evidence or {}))
         return True
 
-    def _submit(self, task: Stage4Task, sim_time: float) -> bool:
+    def _submit(self, task: OperationTask, sim_time: float) -> bool:
         ok, reason = self.queue.submit(task, sim_time)
         if not ok:
             self._event("TASK_REJECTED", task_id=task.task_id, uid=task.uid,
@@ -1931,7 +1938,7 @@ class Stage4Coordinator:
                     evidence={"route": route_summary},
                     mark_failed=False)
 
-    def _verify_route(self, task: Stage4Task,
+    def _verify_route(self, task: OperationTask,
                       route: AGVRouteController4) -> tuple[bool, str]:
         metrics = route.metrics
         if metrics.stop_error is None or \
@@ -2261,7 +2268,7 @@ class Stage4Coordinator:
         if self.fault == cfg.FAULT_CONVEYOR_STOP and self._line_faulted:
             return
 
-    def _maybe_inject_conveyor_fault(self, task: Stage4Task,
+    def _maybe_inject_conveyor_fault(self, task: OperationTask,
                                      sim_time: float) -> None:
         if self.fault != cfg.FAULT_CONVEYOR_STOP:
             return
@@ -2370,7 +2377,7 @@ class Stage4Coordinator:
     # 资源
     # ═══════════════════════════════════════════════════════
 
-    def _owner(self, task: Stage4Task) -> str:
+    def _owner(self, task: OperationTask) -> str:
         template = self._operation_or_none(task)
         if template is not None:
             device_id = (task.operation.selected_device_id
@@ -2388,7 +2395,7 @@ class Stage4Coordinator:
             vehicle_id = self.fleet_config.default_vehicle
         return f"{vehicle_id}/task_{task.task_id}"
 
-    def _release_task(self, task: Stage4Task, sim_time: float,
+    def _release_task(self, task: OperationTask, sim_time: float,
                       reason: str) -> None:
         self.resources.release_all(self._owner(task), sim_time, reason)
 
@@ -2427,16 +2434,16 @@ class Stage4Coordinator:
             except Exception:
                 pass
             try:
-                record.controller._fail(f"STAGE4_FROZEN: {reason}")
+                record.controller._fail(f"RUN_FROZEN: {reason}")
             except Exception:
                 pass
         for task in self.queue.all():
             if task.status is TaskStatus.RUNNING:
                 self._fail_task(task, sim_time,
-                                f"STAGE4_FROZEN: {reason}")
+                                f"RUN_FROZEN: {reason}")
             elif task.status in (TaskStatus.PENDING, TaskStatus.WAITING):
                 self._block_task(task, sim_time,
-                                 f"STAGE4_FROZEN: {reason}")
+                                 f"RUN_FROZEN: {reason}")
         self._release_all(sim_time, "freeze")
         if self.fault != cfg.FAULT_AGV_BLOCKED:
             self._remove_agv_obstacle()
@@ -2660,6 +2667,7 @@ class Stage4Coordinator:
         expected_final = int(batch_expectation["final"])
         expected_unpaired = int(batch_expectation["unpaired_semi_ce"])
         acceptance = {
+            "module": module_metadata("h-application", include_legacy=True),
             "scenario": self.scenario,
             "fault": self.fault,
             "tasks_done": self.queue.all_done(),
@@ -2778,103 +2786,22 @@ class Stage4Coordinator:
         return acceptance
 
     def _scheduler_acceptance(self) -> tuple[bool, dict]:
-        """核对派工决策可解释: 每个已派工工序都有选定设备与策略记录."""
-        errors: list[str] = []
-        decided: dict[str, dict] = {}
-        for row in self.schedule_decisions:
-            instance_id = str(row.get("operation_instance_id", ""))
-            decided[instance_id] = row
-            if row.get("policy_version") != SCHEDULER_POLICY_VERSION:
-                errors.append(
-                    f"{instance_id}: 策略版本 "
-                    f"{row.get('policy_version')!r} != "
-                    f"{SCHEDULER_POLICY_VERSION!r}")
-            accepted = [candidate.get("device_id") for candidate
-                        in row.get("candidates", [])
-                        if candidate.get("accepted")]
-            if row.get("selected_device_id") not in accepted:
-                errors.append(
-                    f"{instance_id}: 选定设备 "
-                    f"{row.get('selected_device_id')!r} 不在通过候选 "
-                    f"{accepted}")
-            if row.get("execution_id") and \
-                    row.get("resource_result") != "ACQUIRED":
-                errors.append(
-                    f"{instance_id}: 已启动但资源结果 "
-                    f"{row.get('resource_result')!r} != ACQUIRED")
-        checked = 0
-        for instance in self.op_runtime.graph.instances():
-            if not instance.run_id:
-                continue
-            try:
-                template = self._template(instance.template_id)
-            except Exception:
-                continue
-            if template.executor_kind == "logic" or not instance.dispatched:
-                continue
-            checked += 1
-            if not instance.selected_device_id:
-                errors.append(f"{instance.instance_id}: 已派工但无选定设备")
-            elif instance.selected_device_id not in \
-                    instance.candidate_device_ids:
-                errors.append(
-                    f"{instance.instance_id}: 选定设备 "
-                    f"{instance.selected_device_id!r} 不在 recipe 候选 "
-                    f"{instance.candidate_device_ids}")
-            elif instance.instance_id not in decided:
-                errors.append(
-                    f"{instance.instance_id}: 缺少调度决策记录")
-        return not errors, {
-            "checked_instances": checked,
-            "decisions": len(self.schedule_decisions),
-            "waits": len(self.schedule_waits),
-            "policy_version": SCHEDULER_POLICY_VERSION,
-            "errors": errors,
-        }
+        """委托只读验收投影; 决策/等待仍是协调器唯一状态."""
+        return scheduler_acceptance(
+            self.schedule_decisions, self.op_runtime.graph.instances(),
+            self._executor_kind, waits=len(self.schedule_waits))
 
     def _priority_acceptance(self) -> tuple[bool, list[dict]]:
-        rows = []
-        ok = True
-        for decision in self.dispatch_decisions:
-            chosen = decision["chosen_priority"]
-            others = [row["priority"] for row in decision["pending"]]
-            row_ok = all(chosen <= value for value in others)
-            ok = ok and row_ok
-            rows.append({**decision, "ok": row_ok})
-        return ok, rows
+        """委托只读优先级验收; 不改派工决策或任务状态."""
+        return priority_acceptance(self.dispatch_decisions)
 
     def _no_preemption(self) -> bool:
-        """运行中的运输任务不得被更高优先级任务打断."""
-        if any(event.get("kind") in ("ROUTE_ABORTED", "ROUTE_PREEMPTED")
-               for event in self.events):
-            return False
-        for row in self.agv_history:
-            if row.get("spec", {}).get("loaded") and \
-                    row.get("state") != RouteState.DONE.value:
-                return False
-        return True
+        """委托只读无抢占判定; 事件与路线历史仍由协调器持有."""
+        return no_preemption(self.events, self.agv_history)
 
     def _max_concurrent_tasks(self) -> int:
-        """时间线上同时处于执行态的物料/AGV 任务数峰值."""
-        intervals: list[tuple[float, float]] = []
-        now = self._sim_time()
-        for task in self.queue.all():
-            if task.started_sim_time is None:
-                continue
-            end = (task.finished_sim_time
-                   if task.finished_sim_time is not None else now)
-            intervals.append((float(task.started_sim_time), float(end)))
-        points: list[tuple[float, int]] = []
-        for start, end in intervals:
-            points.append((start, 1))
-            points.append((end, -1))
-        points.sort(key=lambda item: (item[0], -item[1]))
-        current = 0
-        peak = 0
-        for _time, delta in points:
-            current += delta
-            peak = max(peak, current)
-        return peak
+        """委托只读并发峰值计算; 任务生命周期仍由队列唯一拥有."""
+        return max_concurrent_tasks(self.queue.all(), self._sim_time())
 
     # ═══════════════════════════════════════════════════════
     # 报告
@@ -2895,6 +2822,7 @@ class Stage4Coordinator:
                 policy_version=SCHEDULER_POLICY_VERSION,
                 wip=self.flow.wip())
         return {
+            "module": module_metadata("h-application", include_legacy=True),
             "scenario": self.scenario,
             "fault": self.fault,
             "sim_time": round(self._sim_time(), 4),
@@ -2993,7 +2921,7 @@ class Stage4Coordinator:
             "detail": payload,
         })
         if self.logger:
-            self.logger.info("[STAGE4 t=%.2f] %s %s uid=%s %s",
+            self.logger.info("[FLOW t=%.2f] %s %s uid=%s %s",
                              self._sim_time(), kind, task_id, uid,
                              payload or {})
 
@@ -3007,3 +2935,8 @@ class Stage4Coordinator:
 def set_name(source_key: str) -> str:
     return {"s1a": "S1:A", "s1b": "S1:B", "s2d": "S2:D"}.get(
         source_key, source_key)
+
+
+# Temporary compatibility alias; remove after all callers migrate to
+# RunCoordinator (tracked in the H module naming migration report).
+Stage4Coordinator = RunCoordinator

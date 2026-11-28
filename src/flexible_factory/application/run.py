@@ -21,7 +21,7 @@ import os
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Iterable, Mapping, Optional
+from typing import TYPE_CHECKING, Iterable, Mapping, Optional
 
 from ..simulation import config_base as base
 from ..simulation import physics as phys
@@ -33,19 +33,24 @@ from ..simulation.unit_controller_base import UnitTaskState
 from ..simulation.ur5_ik import Ur5IkController
 from ..simulation.motion.path_library import PathLibrary
 from ..simulation.motion.path_reuse import PATH_REUSE_MODES, PathReusePolicy
-from ..simulation.motion.suction import Stage2SuctionController
+from ..simulation.motion.suction import MotionSuctionController
 
 from ..simulation import config as cfg
 from .. import spec
+from ..modules import module_metadata
 from .batch import (BatchError, DEFAULT_BATCH_PROFILE, resolve_batch,
                     validate_batch)
 from .recording import RecordingOptions, make_recorder
-from .coordinator import Stage4Coordinator
+from .coordinator import RunCoordinator
+from .run_snapshot import finish_run_record
 from ..persistence.db import CatalogDatabase
 from ..persistence.runs import RunRecorder
 from ..simulation.layout import line_specs
 from ..domain.materials import MaterialRegistry
 from ..simulation.runtime import build_v1_runtime, normalize_unit_ids
+
+if TYPE_CHECKING:
+    from .ports.run_recorder import RunRecorderPort
 
 REPORT_DIR = str(spec.REPORT_DIR)
 
@@ -150,7 +155,7 @@ def build_components_v1(sim, simIK, scene, logger, unit_ids=None):
     suction = {}
     for unit_id in unit_ids:
         unit = scene.unit(unit_id)
-        suction[unit_id] = Stage2SuctionController(
+        suction[unit_id] = MotionSuctionController(
             sim, comp["materials"], tcp_handle=unit.tcp,
             sensor_handle=unit.suction_sensor,
             link_handle=unit.suction_link,
@@ -225,14 +230,18 @@ def _agv_evidence(agv) -> dict:
 
 
 def collect_scene_snapshot(scene, comp) -> dict:
+    build_report = (scene.build_report.get("flow")
+                    or scene.build_report.get("stage4", {}))
     return {
-        "layout": scene.stage4_layout.as_dict(),
+        "layout": scene.flow_layout.as_dict(),
         "units": {unit_id: scene.unit(unit_id).as_dict()
                   for unit_id in cfg.UNIT_IDS},
         "tools": {unit_id: scene.tool_geometry_for(unit_id)
                   for unit_id in cfg.UNIT_IDS},
         "lines": dict(scene.line_meta),
-        "build_report_stage4": scene.build_report.get("stage4", {}),
+        # 规范键; 旧键保留一个发布周期的读取兼容.
+        "build_report_flow": build_report,
+        "build_report_stage4": build_report,
         "runtime": comp["runtime"].as_dict(),
     }
 
@@ -243,10 +252,11 @@ def snapshot_config(scenario: str, *, max_sim_time: float, scene,
                     path_reuse: Optional[dict] = None) -> dict:
     """运行快照中的配置段; batch 必须是本次实际生效并通过校验的值."""
     data = {
+        "module": module_metadata("h-application", include_legacy=True),
         "scenario": scenario,
         "max_sim_time": max_sim_time,
         "sim_step": base.SIM_STEP,
-        "layout": scene.stage4_layout.name,
+        "layout": scene.flow_layout.name,
         "batch": dict(batch),
         "batch_profile": str(batch_profile or DEFAULT_BATCH_PROFILE),
         "batch_input_version": spec.BATCH_INPUT_VERSION,
@@ -266,13 +276,14 @@ def run_scenario_v1(sim, scene, comp, *, scenario: str,
                         batch: Optional[Mapping[str, int]] = None,
                         batch_profile: str = DEFAULT_BATCH_PROFILE,
                         fleet_mode: str = "single",
-                        catalog=None, run_recorder=None,
+                        catalog=None,
+                        run_recorder: Optional["RunRecorderPort"] = None,
                         path_reuse: Optional[PathReusePolicy] = None,
                         video_recorder=None,
                         stop_event=None, pause_event=None,
                         pause_ack_event=None, on_start=None) -> dict:
     """在已加载/已建组件的 v1 场景上运行一个验收场景."""
-    if scenario not in cfg.STAGE4_SCENARIOS:
+    if scenario not in cfg.FLOW_SCENARIOS:
         raise ValueError(f"未知 scenario: {scenario!r}")
     if batch is None:
         effective_batch = resolve_batch(scenario, profile=batch_profile)
@@ -284,7 +295,7 @@ def run_scenario_v1(sim, scene, comp, *, scenario: str,
                 raise BatchError(
                     f"batch profile {batch_profile!r} 与显式 batch 不一致: "
                     f"{effective_batch} != {declared}")
-    effective_fault = (fault if fault in cfg.STAGE4_FAULT_CHOICES
+    effective_fault = (fault if fault in cfg.FLOW_FAULT_CHOICES
                        and fault != cfg.FAULT_NONE
                        else cfg.SCENARIO_FAULT[scenario])
     logger.info("=" * 70)
@@ -294,7 +305,7 @@ def run_scenario_v1(sim, scene, comp, *, scenario: str,
     coordinator = None
     summary = None
     try:
-        coordinator = Stage4Coordinator(
+        coordinator = RunCoordinator(
             sim, scene, comp, scenario=scenario, fault=effective_fault,
             logger=logger, catalog=catalog, batch=effective_batch,
             fleet_mode=fleet_mode, path_reuse=path_reuse,
@@ -357,12 +368,13 @@ def run_scenario_v1(sim, scene, comp, *, scenario: str,
         }
     except Exception as exc:
         if run_recorder is not None:
-            run_recorder.finish(
-                coordinator, summary,
+            finish_run_record(
+                run_recorder, coordinator, summary,
                 error=f"{type(exc).__name__}: {exc}")
         raise
     if run_recorder is not None:
-        evidence["run_record"] = run_recorder.finish(coordinator, summary)
+        evidence["run_record"] = finish_run_record(
+            run_recorder, coordinator, summary)
     return evidence
 
 
@@ -400,15 +412,15 @@ def run_loaded_scene_v1(sim, simIK, scene, *,
             "销毁")
     if repeat != 1:
         raise ValueError("v1只支持单次有限批次, 不支持 repeat")
-    scenario = target if target in cfg.STAGE4_SCENARIOS else scenario
-    if scenario not in cfg.STAGE4_SCENARIOS:
+    scenario = target if target in cfg.FLOW_SCENARIOS else scenario
+    if scenario not in cfg.FLOW_SCENARIOS:
         raise ValueError(f"未知 scenario: {scenario!r}")
-    if fault not in cfg.STAGE4_FAULT_CHOICES:
+    if fault not in cfg.FLOW_FAULT_CHOICES:
         raise ValueError(f"未知 fault: {fault!r}")
     effective_fault = (fault if fault != cfg.FAULT_NONE
                        else cfg.SCENARIO_FAULT[scenario])
     # 车队模式是运行选项; 非法值在装配协调器前拒绝.
-    from ..simulation.transport_fleet import FleetConfig
+    from ..domain.fleet_policy import FleetConfig
 
     fleet_mode = FleetConfig(fleet_mode).mode
     # 批次在连接/构建组件之前解析并校验; 运行报告只记录实际生效的值.
@@ -431,7 +443,7 @@ def run_loaded_scene_v1(sim, simIK, scene, *,
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    recorder = None
+    recorder: Optional["RunRecorderPort"] = None
     if run_record_db is not None:
         recorder = RunRecorder(
             CatalogDatabase(run_record_db), run_id=run_id or "",
@@ -445,7 +457,7 @@ def run_loaded_scene_v1(sim, simIK, scene, *,
                          started.get("error"))
 
     video = make_recorder(sim, run_id or "run", recording,
-                          layout=getattr(scene, "stage4_layout", None),
+                          layout=getattr(scene, "flow_layout", None),
                           logger=logger)
     video_error = ""
     video_info = None
@@ -549,7 +561,7 @@ def run_loaded_scene_v1(sim, simIK, scene, *,
         "transport_fleet": fleet_mode,
         "path_reuse": reuse_summary,
         "active_unit_ids": list(effective_unit_ids),
-        "layout": scene.stage4_layout.name,
+        "layout": scene.flow_layout.name,
         "catalog_source": "database" if catalog is not None else "code",
         "catalog_version": None if catalog is None else catalog.version,
         "recording": video_info,

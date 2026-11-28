@@ -86,7 +86,7 @@ class SafetyLatch:
         }
 
 
-class Stage2Safety:
+class MotionSafety:
     def __init__(self, logger=None) -> None:
         self.logger = logger
         self.latch = SafetyLatch()
@@ -195,3 +195,8 @@ class Stage2Safety:
     def reset_for_test(self) -> None:
         """测试专用显式复位; 生产恢复流程属于阶段 2.1."""
         self.latch = SafetyLatch()
+
+
+# Temporary compatibility alias; remove after all callers migrate to
+# MotionSafety (tracked in the H module naming migration report).
+Stage2Safety = MotionSafety

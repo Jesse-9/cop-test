@@ -19,7 +19,7 @@ from flexible_factory.simulation.motion.plan_types import (
     Goal, MotionContext, MotionPlan, MotionSegment, PlanStatus)
 from flexible_factory.simulation.unit_controller_base import UnitTaskState
 from flexible_factory.simulation.unit_controller_motion import (
-    Stage2UnitController)
+    MotionUnitController)
 
 SCENE = "v1/L5_UFLOW/v001_test"
 PHASE = "PLACING:place"
@@ -422,7 +422,7 @@ class ControllerPlanner(FakePlanner):
 
 
 def bare_controller():
-    controller = object.__new__(Stage2UnitController)
+    controller = object.__new__(MotionUnitController)
     controller.state = UnitTaskState.PLACING
     controller.sim_time = 0.0
     controller.uid = 1

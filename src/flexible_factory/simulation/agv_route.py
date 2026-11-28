@@ -433,7 +433,7 @@ class AGVRouteController:
             "failure_reason": self.failure_reason,
             "spec": self.spec.as_dict(),
             "metrics": self.metrics.as_dict(),
-            "version": cfg.STAGE3_AGV_ROUTE_VERSION,
+            "version": cfg.STATION_AGV_ROUTE_VERSION,
         }
 
 

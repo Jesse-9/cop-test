@@ -8,7 +8,7 @@ import pytest
 from flexible_factory.simulation.material_manager import MaterialManager
 from flexible_factory.simulation.suction_base import AttachResult, ReleaseResult
 from flexible_factory.simulation.motion.suction import (REJECT_CONTACT_GEOMETRY,
-                            Stage2SuctionController)
+                            MotionSuctionController)
 
 MAT = 200
 TCP = 100
@@ -29,7 +29,7 @@ class FakeSim:
 
 def controller(tcp_pose, material_pose, manager):
     sim = FakeSim(tcp_pose, material_pose)
-    return Stage2SuctionController(
+    return MotionSuctionController(
         sim, manager, tcp_handle=TCP, sensor_handle=-1,
         link_handle=-1, release_parent=-1, pad_handle=101)
 
@@ -70,7 +70,7 @@ def test_attach_rejects_before_stage1_attach():
 
 
 def test_relative_transform_identity_rotation():
-    transform = Stage2SuctionController._relative_transform(
+    transform = MotionSuctionController._relative_transform(
         [0.0, 0.0, 0.55, 0.0, 0.0, 0.0, 1.0],
         [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0])
     assert transform[:3] == pytest.approx([0.0, 0.0, -0.05])

@@ -57,7 +57,7 @@ class RecordState(str, Enum):
 
 
 class MaterialFlowError(RuntimeError):
-    code = "STAGE4_MATERIAL"
+    code = "MATERIAL_FLOW"
 
 
 @dataclass(frozen=True)

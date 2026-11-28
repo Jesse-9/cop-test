@@ -1,10 +1,10 @@
 """layout_dual.py — v1 双站层布局、派生目标与静态几何校验 (L2_MIRROR).
 
-`Stage3Layout` 是不可变布局描述: 两个工位、共享传送带取料区、两个 AGV
+`StationLayout` 是不可变布局描述: 两个工位、共享传送带取料区、两个 AGV
 dock 和一条直线转运路线. 场景构建/控制器只读取该对象, 不在控制循环内
 硬编码坐标.
 
-`UnitLayoutView` 是单个工位的适配器, 供 v1 运动层 `Stage2UnitController`
+`UnitLayoutView` 是单个工位的适配器, 供 v1 运动层 `MotionUnitController`
 使用: 它只暴露该工位的 `arm_base`、station/AGV 目标位姿与支撑高度,
 不共享另一工位的可变状态.
 
@@ -258,7 +258,7 @@ class UnitLayoutView:
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass(frozen=True)
-class Stage3Layout:
+class StationLayout:
     """两个工位、共享取料区、两个 dock 与 AGV 直线路线."""
 
     name: str
@@ -473,7 +473,7 @@ def _unit_from_dict(data: dict) -> UnitSpec:
     )
 
 
-def layout_from_dict(data: dict) -> Stage3Layout:
+def layout_from_dict(data: dict) -> StationLayout:
     """从 manifest/JSON 恢复布局; 缺失字段使用当前默认值."""
     if not isinstance(data, dict):
         raise ValueError("stage3 layout 必须是对象")
@@ -483,7 +483,7 @@ def layout_from_dict(data: dict) -> Stage3Layout:
     name = str(data.get("name") or data.get("id") or "")
     if not name:
         raise ValueError("stage3 layout 缺少 name/id")
-    return Stage3Layout(
+    return StationLayout(
         name=name,
         units=units,  # type: ignore[arg-type]
         conveyor_center=tuple(float(v) for v in data.get(
@@ -522,14 +522,14 @@ def _unit_b_spec() -> UnitSpec:
     )
 
 
-L2_MIRROR = Stage3Layout(
-    name=cfg.STAGE3_LAYOUT_NAME,
+L2_MIRROR = StationLayout(
+    name=cfg.STATION_LAYOUT_NAME,
     units=(_unit_a_spec(), _unit_b_spec()),
 )
 
 # 候选: 同侧沿 X 错位. B 臂放在传送带 +Y 侧 x=0.40, 只为静态筛选保留;
 # 该候选在可达性/AGV dock 压占上即被拒绝, 不进入生产.
-L3_SAME_SIDE = Stage3Layout(
+L3_SAME_SIDE = StationLayout(
     name="L3_SAME_SIDE",
     units=(
         _unit_a_spec(),
@@ -547,7 +547,7 @@ L3_SAME_SIDE = Stage3Layout(
 CANDIDATE_LAYOUTS = (L2_MIRROR, L3_SAME_SIDE)
 
 
-def default_layout() -> Stage3Layout:
+def default_layout() -> StationLayout:
     """生产布局 L2_MIRROR."""
     return L2_MIRROR
 
@@ -570,7 +570,7 @@ def _check(checks: list[dict], name: str, ok: bool,
     checks.append({"check": name, "ok": bool(ok), "detail": detail})
 
 
-def validate_layout(layout: Stage3Layout) -> dict:
+def validate_layout(layout: StationLayout) -> dict:
     """静态几何与粗可达性检查 (不代替 simIK / 碰撞验证).
 
     检查项:
@@ -707,3 +707,8 @@ def screen_candidates(candidates=None) -> dict:
         "candidates": rows,
         "note": "静态筛选不代替 simIK/碰撞查询; 生产布局以 v1 启动点校验为准",
     }
+
+
+# Temporary compatibility alias; remove after all callers migrate to
+# StationLayout (tracked in the H module naming migration report).
+Stage3Layout = StationLayout

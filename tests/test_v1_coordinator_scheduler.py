@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.materials import ItemType, MaterialRegistry
 from flexible_factory.simulation.execution import (ExecutionReport,
                                                    ExecutionState)
@@ -35,7 +35,7 @@ class _Sim:
 
 
 class _Scene:
-    stage4_layout = default_layout()
+    flow_layout = default_layout()
 
     def __init__(self) -> None:
         self.next_handle = 700
@@ -168,7 +168,7 @@ class _StubAgvExecutor:
     execution_id = ""
 
 
-def _coordinator() -> Stage4Coordinator:
+def _coordinator() -> RunCoordinator:
     comp = {
         "materials": _Materials(),
         "flow": MaterialRegistry(),
@@ -178,7 +178,7 @@ def _coordinator() -> Stage4Coordinator:
         "suction": {unit_id: _Suction() for unit_id in "ABCDE"},
         "conveyor": None,
     }
-    coordinator = Stage4Coordinator(_Sim(), _Scene(), comp,
+    coordinator = RunCoordinator(_Sim(), _Scene(), comp,
                                     scenario="full_flow")
     coordinator.arm_executors = {
         f"arm_{unit_id}": _StubArm(unit_id) for unit_id in "ABCDE"}

@@ -16,7 +16,7 @@ import time
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
-from typing import Optional
+from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -31,6 +31,12 @@ from .run_models import (MaterialGenealogy, MaterialInstanceRecord,
                          OperationInstanceRecord, ProductionRun,
                          ResourceEventRecord, RunEventRecord)
 
+if TYPE_CHECKING:
+    # 端口 DTO 只用于类型标注; 运行期不导入 application, 保持边界测试
+    # 约束的 persistence → application 反向依赖为零.
+    from ..application.ports.run_recorder import (
+        RecordResult, RecordStartResult, RunSnapshot)
+
 RUN_RECORD_VERSION = "v1_run_records_20261105"
 
 
@@ -39,7 +45,7 @@ RUN_RECORD_VERSION = "v1_run_records_20261105"
 # ═══════════════════════════════════════════════════════════════
 
 class RunRecorder:
-    """在一个仿真批次开始/结束时写运行记录; 失败不影响仿真."""
+    """运行记录端口的结构化实现: 只消费 ``RunSnapshot``, 失败不影响仿真."""
 
     def __init__(self, database: CatalogDatabase, *, run_id: str,
                  scenario: str, artifact_id: str = "",
@@ -66,10 +72,10 @@ class RunRecorder:
         self._sim_started_s: Optional[float] = None
 
     @property
-    def result(self) -> Optional[dict]:
+    def result(self) -> Optional[RecordResult]:
         return self._result
 
-    def start(self, *, sim_time: Optional[float] = None) -> dict:
+    def start(self, *, sim_time: Optional[float] = None) -> RecordStartResult:
         """初始化 schema 并写 RUNNING 行; 失败时返回 ok=False."""
         if self._started:
             return {"ok": True, "run_id": self.run_id, "status": "RUNNING",
@@ -112,9 +118,16 @@ class RunRecorder:
                     "status": "FAILED", "error": self.error,
                     "database": str(self.database.path)}
 
-    def finish(self, coordinator=None, summary: Optional[dict] = None, *,
-               error: str = "", status: str = "") -> dict:
-        """批量写运行结果; 重复调用返回第一次结果."""
+    def finish(self, snapshot: Optional[RunSnapshot] = None,
+               summary: Optional[Mapping[str, Any]] = None, *,
+               error: str = "", status: str = "") -> RecordResult:
+        """批量写运行结果; 重复调用返回第一次结果.
+
+        第一个参数是应用层组装好的 :class:`RunSnapshot`, 而不是协调器对象;
+        快照构造由 ``application.run_snapshot`` 负责, 本适配器不读取运行期
+        私有字段. 快照 ``run_id`` 非空时必须与 recorder 一致, 防止把一次
+        运行的事实写入另一条运行记录.
+        """
         if self._finished:
             assert self._result is not None
             return self._result
@@ -127,12 +140,18 @@ class RunRecorder:
             self._result = result
             return result
 
-        summary = summary or {}
+        if summary is None:
+            summary = (snapshot.summary if snapshot is not None else {})
         final_status = status or self._status(summary, error)
         failure_reason = error or (
             "" if final_status == "DONE"
             else str(summary.get("stop_reason") or ""))
         try:
+            if snapshot is not None and snapshot.run_id \
+                    and snapshot.run_id != self.run_id:
+                raise RunRecordError(
+                    f"RunSnapshot.run_id {snapshot.run_id!r} 与 "
+                    f"recorder run_id {self.run_id!r} 不一致")
             with self.database.session() as session:
                 with session.begin():
                     run = session.get(ProductionRun, self.run_id)
@@ -140,7 +159,7 @@ class RunRecorder:
                         raise RunRecordError(
                             f"production_run {self.run_id!r} 不存在")
                     counts = self._write_children(
-                        session, coordinator, summary,
+                        session, snapshot, summary,
                         final_status, failure_reason)
                     run.status = final_status
                     run.finished_at = utc_iso_now()
@@ -153,7 +172,7 @@ class RunRecorder:
                         (summary.get("acceptance") or {}).get("ok"))
                     run.failure_reason = failure_reason or None
                     run.catalog_version = (
-                        coordinator.catalog.version if coordinator is not None
+                        snapshot.catalog_version if snapshot is not None
                         else (run.catalog_version or None))
                     run.result_json = _compact_summary(summary)
                     session.flush()
@@ -174,7 +193,7 @@ class RunRecorder:
         self._result = result
         return result
 
-    def _status(self, summary: dict, error: str) -> str:
+    def _status(self, summary: Mapping[str, Any], error: str) -> str:
         if error:
             return "FAILED"
         if summary.get("aborted"):
@@ -201,43 +220,39 @@ class RunRecorder:
 
     # ── 批量子表 ────────────────────────────────────────────
 
-    def _write_children(self, session: Session, coordinator,
-                        summary: dict, final_status: str,
+    def _write_children(self, session: Session,
+                        snapshot: Optional[RunSnapshot],
+                        summary: Mapping[str, Any], final_status: str,
                         failure_reason: str) -> dict:
         counts = {
             "materials": 0, "operation_instances": 0,
             "operation_inputs": 0, "operation_outputs": 0,
             "genealogy_edges": 0, "resource_events": 0, "run_events": 0,
         }
-        if coordinator is None:
+        if snapshot is None:
             return counts
 
-        instances = list(coordinator.op_runtime.instances())
-        materials = list(coordinator.flow.all())
+        instances = list(snapshot.operations)
+        materials = list(snapshot.materials)
         material_by_uid = {int(row.uid): row for row in materials}
-        task_to_instance = {row.task_id: row.instance_id
-                            for row in instances if row.task_id}
 
         for material in materials:
-            history = list(material.history)
             session.add(MaterialInstanceRecord(
                 run_id=self.run_id, uid=int(material.uid),
                 alias=material.alias,
-                item_type=material.item_type.value,
-                status=material.state.value,
+                item_type=material.item_type,
+                status=material.state,
                 zone=material.zone or "",
                 source=material.source or "",
                 destination=material.destination or "",
                 process_stage=material.process_stage or "",
-                created_sim_time=(float(history[0].sim_time)
-                                  if history else None),
-                last_event_sim_time=(float(history[-1].sim_time)
-                                     if history else None)))
+                created_sim_time=material.created_sim_time,
+                last_event_sim_time=material.last_event_sim_time))
             counts["materials"] += 1
         session.flush()
 
         for instance in instances:
-            state_value = instance.state.value
+            state_value = instance.state
             evidence_json = dict(instance.evidence or {})
             if state_value == "CANCELLED":
                 # 运行记录 schema 的 operation_instance.state 尚未扩为
@@ -305,45 +320,28 @@ class RunRecorder:
                 counts["operation_outputs"] += 1
         session.flush()
 
-        join_template = ""
-        try:
-            join_template = coordinator.recipe.join_operation_id or ""
-        except Exception:
-            pass
-        by_output_uid: dict[int, str] = {}
-        for instance in instances:
-            for uid in instance.output_uids:
-                by_output_uid.setdefault(int(uid), instance.instance_id)
-        for row in coordinator.flow.join_history:
-            child = int(row["final_uid"])
-            parents = [int(row["semi_uid"]), int(row["part_uid"])]
+        for edge in snapshot.genealogy:
+            child = int(edge.child_uid)
             if child not in material_by_uid:
                 raise RunRecordError(
                     f"谱系子 UID {child} 没有物料记录")
-            operation_instance_id = ""
-            for instance in instances:
-                if child in [int(uid) for uid in instance.output_uids] and \
-                        (not join_template
-                         or instance.template_id == join_template):
-                    operation_instance_id = instance.instance_id
-                    break
-            if not operation_instance_id:
-                operation_instance_id = by_output_uid.get(child, "")
-            for parent in parents:
+            for parent in edge.parent_uids:
+                parent = int(parent)
                 if parent not in material_by_uid:
                     raise RunRecordError(
                         f"谱系父 UID {parent} 没有物料记录")
                 session.add(MaterialGenealogy(
                     run_id=self.run_id, child_uid=child,
                     parent_uid=parent,
-                    operation_instance_id=operation_instance_id or None,
-                    event_kind="JOIN",
-                    pair_key=str(row.get("pair_key") or "") or None,
-                    sim_time=float(row.get("sim_time") or 0.0)))
+                    operation_instance_id=(
+                        edge.operation_instance_id or None),
+                    event_kind=edge.event_kind,
+                    pair_key=edge.pair_key or None,
+                    sim_time=float(edge.sim_time)))
                 counts["genealogy_edges"] += 1
         session.flush()
 
-        for event in coordinator.resources.events:
+        for event in snapshot.resource_events:
             session.add(ResourceEventRecord(
                 run_id=self.run_id,
                 sim_time=float(event.sim_time),
@@ -353,15 +351,24 @@ class RunRecorder:
                 task_id=event.task_id or "",
                 holder=event.holder or "",
                 reason=event.reason or "",
-                instance_id=task_to_instance.get(event.task_id)))
+                instance_id=event.instance_id))
             counts["resource_events"] += 1
         session.flush()
 
-        events: list[dict] = []
-        for event in coordinator.events:
-            events.append(dict(event))
-        for event in coordinator.flow.events:
-            events.append(event.as_dict())
+        events: list[dict] = [{
+            "sim_time": float(event.sim_time),
+            "kind": event.kind,
+            "task_id": event.task_id,
+            "uid": event.uid,
+            "item_type": event.item_type,
+            "zone": event.zone,
+            "source": event.source,
+            "destination": event.destination,
+            "device": event.device,
+            "evidence_id": event.evidence_id,
+            "instance_id": event.instance_id,
+            "detail": dict(event.detail or {}),
+        } for event in snapshot.run_events]
         sim_end = summary.get("sim_time")
         events.append({
             "sim_time": (self._sim_started_s
@@ -404,14 +411,14 @@ class RunRecorder:
                 destination=str(event.get("destination") or ""),
                 device=str(event.get("device") or ""),
                 evidence_id=str(event.get("evidence_id") or ""),
-                instance_id=task_to_instance.get(task_id),
+                instance_id=event.get("instance_id"),
                 detail_json=event.get("detail") or {}))
             counts["run_events"] += 1
         session.flush()
         return counts
 
 
-def _compact_summary(summary: dict) -> Optional[dict]:
+def _compact_summary(summary: Mapping[str, Any]) -> Optional[dict]:
     if not summary:
         return None
     keys = ("scenario", "fault", "sim_time", "aborted", "frozen",
