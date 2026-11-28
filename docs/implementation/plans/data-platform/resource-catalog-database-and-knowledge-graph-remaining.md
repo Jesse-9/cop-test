@@ -3,7 +3,7 @@ title: 资源目录与知识图谱剩余工作 — 语义融合、发布与运�
 type: plan
 status: proposed
 created: 2026-11-24
-updated: 2026-11-25
+updated: 2026-11-27
 scope: 数据平台 / 静态目录 / 知识图谱 / 未实施
 related:
   - ../../reports/data-platform/v1-catalog-persistence.md
@@ -21,6 +21,20 @@ related:
 [知识图谱导入](../../reports/data-platform/v1-knowledge-graph-import.md)。
 完整原始方案已归档到
 [资源目录与知识图谱完整方案](../../archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md)。
+
+## 当前模块边界
+
+- `H-persistence`：Neo4j 导入、SQLite 知识/目录存储、发布记录和迁移；不负责把
+  知识解释成可执行工艺。
+- `H-domain`：`domain/process_model.py` 定义 `ProcessCatalog`、配方/工序和设备能力
+  校验；不查询 Neo4j/SQLite，也不承载仿真对象。
+- `H-application`：`application/knowledge.py`、`catalog.py` 组织导入/发布/目录用例，
+  将经审查的映射产物交给领域校验；运行时按已选发布版本装配目录。
+- `H-simulation`：`simulation/device_binding.py` 与场景/布局负责物理对象映射和仿真
+  可行性验证；不拥有知识发布和持久化事务。
+
+阶段 5.1 的语义映射是 application 层的离线用例及其数据契约；只有新增持久化事实
+才修改 persistence schema。运行时不引入图数据库查询依赖。
 
 ## 1. 阶段 5.1：来源知识到可执行目录的语义融合
 

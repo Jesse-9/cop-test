@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from flexible_factory.application.batch import BatchError
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.default_process import default_catalog
 from flexible_factory.domain.materials import ItemType, MaterialRegistry
 from flexible_factory.domain.operation_runtime import OperationInstance
@@ -16,7 +16,7 @@ from flexible_factory.domain.tasks import make_task, make_task_from_operation
 
 
 class _Scene:
-    stage4_layout = default_layout()
+    flow_layout = default_layout()
 
     def unit(self, unit_id: str):
         return SimpleNamespace(spec=SimpleNamespace(
@@ -24,18 +24,18 @@ class _Scene:
             agv_material_pose=(0.0, 0.0, 0.25, 0.0, 0.0, 0.0, 1.0)))
 
 
-def _register_source(coordinator: Stage4Coordinator, uid: int) -> None:
+def _register_source(coordinator: RunCoordinator, uid: int) -> None:
     coordinator.flow.register(
         uid, ItemType.RAW_A, f"Part_{uid:04d}", source="line_s1a",
         zone="line_s1a", sim_time=0.0)
 
 
-def _coordinator(batch=None) -> Stage4Coordinator:
+def _coordinator(batch=None) -> RunCoordinator:
     comp = {key: None for key in (
         "materials", "flow", "agv", "runtime", "ik", "suction",
         "conveyor")}
     comp["flow"] = MaterialRegistry()
-    return Stage4Coordinator(None, _Scene(), comp, batch=batch)
+    return RunCoordinator(None, _Scene(), comp, batch=batch)
 
 
 def test_coordinator_rejects_invalid_batch_before_any_action():
@@ -115,7 +115,7 @@ def test_dispatch_ready_is_idempotent_while_instance_is_active():
 
 
 def test_dispatch_ready_skips_logic_join_instances():
-    """合流节点即使 ready 也不生成 Stage4Task (由 _check_join 提交账本)."""
+    """合流节点即使 ready 也不生成 OperationTask (由 _check_join 提交账本)."""
     coordinator = _coordinator()
     join_operation = coordinator.catalog.operation("kit_join")
     coordinator.op_runtime.graph.add(OperationInstance(

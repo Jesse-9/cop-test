@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from .. import spec
+from ..modules import H_MODULE_IDS, module_metadata
 from ..domain import rules as domain
 from ..domain.default_process import (DEFAULT_RECIPE_ID,
                                       PROCESS_MODEL_VERSION,
@@ -28,10 +29,32 @@ from . import config as cfg
 from . import config_base as base
 from . import config_dual as s3cfg
 from . import config_motion as s2cfg
-from .layout import (Stage4Layout, default_layout, layout_from_dict,
+from .layout import (FlowLayout, default_layout, layout_from_dict,
                      validate_layout)
 
-_CONFIG_EXCLUDE = {"MODEL_BASE", "DEFAULT_LOG_FILE"}
+# 规范名称别名与 legacy stage 别名值完全相同. 规范名只用于代码可读性,
+# 不改变已冻结的 config_digest, 因此从摘要中排除; 旧 STAGE*_ 名称仍保留
+# 在摘要中, 保证旧工件的 config_digest 继续可校验.
+_MODULE_NAMING_EXCLUDE = frozenset({
+    # config.py
+    "FLOW_CONTRACT_VERSION", "FLOW_CONTROLLER_ID", "RUN_COORDINATOR_ID",
+    "FLOW_RUNNER_ID", "FLOW_EXECUTION_PROFILE",
+    "FLOW_SCENE_BUILDER_VERSION", "FLOW_TASK_FLOW_VERSION",
+    "FLOW_RESOURCE_POLICY_VERSION", "FLOW_AGV_ROUTE_VERSION",
+    "FLOW_MATERIAL_MODEL_VERSION", "FLOW_METRICS_VERSION",
+    "FLOW_LAYOUT_NAME", "FLOW_SCENARIOS", "FLOW_FAULT_CHOICES",
+    # config_motion.py
+    "MOTION_CONTRACT_VERSION", "MOTION_CONTROLLER_ID", "MOTION_RUNNER_ID",
+    "MOTION_PHASE", "MOTION_FAULT_CHOICES",
+    # config_dual.py
+    "STATION_CONTRACT_VERSION", "STATION_CONTROLLER_ID",
+    "STATION_COORDINATOR_ID", "STATION_RUNNER_ID", "STATION_PHASE",
+    "STATION_SCENE_BUILDER_VERSION", "STATION_TASK_FLOW_VERSION",
+    "STATION_RESOURCE_POLICY_VERSION", "STATION_AGV_ROUTE_VERSION",
+    "STATION_LAYOUT_NAME", "STATION_SCENARIOS", "STATION_FAULT_CHOICES",
+})
+_CONFIG_EXCLUDE = frozenset({"MODEL_BASE", "DEFAULT_LOG_FILE"}) | \
+    _MODULE_NAMING_EXCLUDE
 
 
 def config_summary() -> dict:
@@ -48,7 +71,7 @@ def config_digest() -> str:
     return stable_digest(config_summary())
 
 
-def layout_digest(layout: Stage4Layout | None = None) -> str:
+def layout_digest(layout: FlowLayout | None = None) -> str:
     layout = default_layout() if layout is None else layout
     return stable_digest(layout.digest_payload())
 
@@ -65,8 +88,8 @@ def build_contract_extra(*, sim=None, scene=None, provenance=None,
                    if sim is not None else mvp.SCENE_PROFILE_FULL_FLOW)
     if profile not in (mvp.SCENE_PROFILE_FULL_FLOW, mvp.PROFILE):
         raise ValueError(f"未知场景 profile: {profile!r}")
-    layout = (scene.stage4_layout if scene is not None
-              and getattr(scene, "stage4_layout", None) is not None
+    layout = (scene.flow_layout if scene is not None
+              and getattr(scene, "flow_layout", None) is not None
               else default_layout())
     units = {
         unit.unit_id: {
@@ -186,7 +209,7 @@ def build_contract_extra(*, sim=None, scene=None, provenance=None,
                 "已加入本臂工作区集合",
     }
     acceptance = {
-        "scenarios": list(cfg.STAGE4_SCENARIOS),
+        "scenarios": list(cfg.FLOW_SCENARIOS),
         "full_flow": {
             "final_count": 1,
             "unpaired_semi_ce": 1,
@@ -211,14 +234,21 @@ def build_contract_extra(*, sim=None, scene=None, provenance=None,
     return {
         "contract_version": spec.SCENE_CONTRACT_VERSION,
         "product_version": spec.PRODUCT_VERSION,
+        "module": module_metadata("h-scenarios", include_legacy=True),
+        "module_ids": list(H_MODULE_IDS),
         "scene_profile": profile,
         "assembly_mvp": (mvp_scene.contract_payload()
                          if profile == mvp.PROFILE else None),
         "controller": {
             "id": spec.CONTROLLER_ID,
+            "module_id": "h-simulation",
             "coordinator": spec.COORDINATOR_ID,
+            "coordinator_module_id": "h-application",
             "runner": spec.RUNNER_ID,
-            "phase": "v1",
+            "runner_module_id": "h-application",
+            # 旧字段 ``phase`` 保留读取兼容; 新记录写规范 profile 名.
+            "phase": cfg.FLOW_EXECUTION_PROFILE,
+            "execution_profile": cfg.FLOW_EXECUTION_PROFILE,
         },
         "config": {
             "digest": config_digest(),
@@ -285,6 +315,28 @@ def validate_contract(sim, artifact, scene=None, *, context=None) -> dict:
                           ("runner", spec.RUNNER_ID)):
         _check(checks, f"v1_{key}", controller.get(key) == expected,
                f"saved={controller.get(key)!r} current={expected!r}")
+    # 模块命名元数据是增量字段: 旧工件没有这些键时跳过, 新工件必须一致.
+    module = extra.get("module") or {}
+    if module:
+        _check(checks, "v1_module_id", module.get("module_id") == "h-scenarios",
+               f"saved={module.get('module_id')!r} expected='h-scenarios'")
+        _check(checks, "v1_module_naming_version",
+               module.get("naming_version") == spec.MODULE_NAMING_VERSION,
+               f"saved={module.get('naming_version')!r} "
+               f"current={spec.MODULE_NAMING_VERSION!r}")
+    for key, expected in (("module_id", "h-simulation"),
+                          ("coordinator_module_id", "h-application"),
+                          ("runner_module_id", "h-application")):
+        if key in controller:
+            _check(checks, f"v1_controller_{key}",
+                   controller.get(key) == expected,
+                   f"saved={controller.get(key)!r} expected={expected!r}")
+    if "execution_profile" in controller:
+        _check(checks, "v1_controller_execution_profile",
+               controller.get("execution_profile")
+               == cfg.FLOW_EXECUTION_PROFILE,
+               f"saved={controller.get('execution_profile')!r} "
+               f"current={cfg.FLOW_EXECUTION_PROFILE!r}")
 
     saved_digest = (extra.get("config") or {}).get("digest")
     current_digest = config_digest()
@@ -461,7 +513,7 @@ def validate_contract(sim, artifact, scene=None, *, context=None) -> dict:
     }
 
 
-def validate_layout_or_raise(layout: Stage4Layout) -> dict:
+def validate_layout_or_raise(layout: FlowLayout) -> dict:
     report = validate_layout(layout)
     if not report.get("ok"):
         raise ValueError(f"布局校验失败: {report.get('differences')}")

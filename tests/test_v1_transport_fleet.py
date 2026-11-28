@@ -89,10 +89,10 @@ def test_fleet_config_reports_policy_and_verified_pairs():
 
 
 def test_effective_candidates_follow_fleet_assignment():
-    from flexible_factory.application.coordinator import Stage4Coordinator
+    from flexible_factory.application.coordinator import RunCoordinator
     from flexible_factory.domain.default_process import default_catalog
 
-    coordinator = object.__new__(Stage4Coordinator)
+    coordinator = object.__new__(RunCoordinator)
     template = default_catalog().operation("transport_DE")
     candidates = tuple(template.candidate_devices)
 
@@ -109,12 +109,12 @@ def test_fleet_assignment_is_validated_against_catalog():
     from types import SimpleNamespace
 
     from flexible_factory.application.coordinator import (CoordinatorError,
-                                                          Stage4Coordinator)
+                                                          RunCoordinator)
 
     template = SimpleNamespace(
         id="transport_DE", kind="transport_de", executor_kind="agv",
         candidate_devices=("agv_1",))
-    coordinator = object.__new__(Stage4Coordinator)
+    coordinator = object.__new__(RunCoordinator)
     coordinator.catalog = SimpleNamespace(
         recipes=(SimpleNamespace(operations=(template,)),))
     coordinator._validate_fleet_assignment(tf.FleetConfig(tf.FLEET_SINGLE))
@@ -234,9 +234,9 @@ def test_vehicle_runtime_tracks_executor_activity():
 
 def test_coordinator_singleton_fields_delegate_to_fleet():
     """协调器的 agv_* 单例字段现在读写同一份车队槽位（行为不变）。"""
-    from flexible_factory.application.coordinator import Stage4Coordinator
+    from flexible_factory.application.coordinator import RunCoordinator
 
-    coordinator = object.__new__(Stage4Coordinator)
+    coordinator = object.__new__(RunCoordinator)
     coordinator.fleet = {"agv_1": tf.VehicleRuntime("agv_1", object(),
                                                     at_dock="A")}
 

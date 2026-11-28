@@ -322,7 +322,7 @@ def build_cart2_runtime(sim, *, device_id: str = "cart_2",
 
 
 class Cart2VehicleAdapter:
-    """把 Cart2 车体包装成 ``Stage4UnitController`` 需要的车辆接口子集。
+    """把 Cart2 车体包装成 ``FlowUnitController`` 需要的车辆接口子集。
 
     控制器只用 ``pose / position / stop / set_cmd / is_stopped / is_upright /
     state``; 小车二是运动学的, 这些操作要么读根位姿, 要么是空操作。

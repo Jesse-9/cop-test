@@ -1,0 +1,140 @@
+{
+  "version": "v1_scenario_acceptance_20261128",
+  "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+  "scene_contract_version": "v1_contract_20261103",
+  "scenario_spec_version": "v1_scenario_20261128",
+  "scenario_extension_policy_version": "v1_scenario_extension_20261127",
+  "cases": [
+    {
+      "case": "full_flow_dual",
+      "scenario_id": "acceptance_full_flow",
+      "run_id": "order_order-full-flow-001_20261128_124507_0f2a25",
+      "order_id": "order-full-flow-001",
+      "order_version": 1,
+      "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+      "transport_fleet": "dual",
+      "path_reuse": "off",
+      "status": "SUCCEEDED",
+      "acceptance_ok": true,
+      "sim_time": 136.3,
+      "final_count": 1,
+      "unpaired_semi_ce": 0,
+      "stop_reason": "",
+      "scenario_context": {
+        "scenario_id": "acceptance_full_flow",
+        "active_device_ids": [
+          "arm_A",
+          "arm_B",
+          "arm_C",
+          "arm_D",
+          "arm_E",
+          "agv_1",
+          "cart_2",
+          "logic_E"
+        ],
+        "added_device_ids": [],
+        "removed_device_ids": [],
+        "policy_version": "v1_scenario_extension_20261127"
+      },
+      "transport_selections": [
+        {
+          "instance_id": "order_order-full-flow-001_20261128_124507_0f2a25:bracket-transport:2",
+          "task_id": "transport_de_uid2_bracket-transport",
+          "template_id": "transport_DE",
+          "kind": "transport_de",
+          "selected_device_id": "cart_2",
+          "execution_id": "cart_2#1"
+        }
+      ]
+    },
+    {
+      "case": "full_flow_single",
+      "scenario_id": "acceptance_full_flow",
+      "run_id": "order_order-full-flow-001_20261128_123128_c577b4",
+      "order_id": "order-full-flow-001",
+      "order_version": 1,
+      "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+      "transport_fleet": "single",
+      "path_reuse": "off",
+      "status": "ABORTED",
+      "acceptance_ok": false,
+      "sim_time": 134.4,
+      "final_count": 0,
+      "unpaired_semi_ce": 1,
+      "stop_reason": "E 任务失败: PATH_COLLISION: 路径 t=0.109 失败: robot_vs_parts 碰撞对 (658, 681) ('link3_visible', 'Part_0001') load=None",
+      "scenario_context": {
+        "scenario_id": "acceptance_full_flow",
+        "active_device_ids": [
+          "arm_A",
+          "arm_B",
+          "arm_C",
+          "arm_D",
+          "arm_E",
+          "agv_1",
+          "cart_2",
+          "logic_E"
+        ],
+        "added_device_ids": [],
+        "removed_device_ids": [],
+        "policy_version": "v1_scenario_extension_20261127"
+      },
+      "transport_selections": [
+        {
+          "instance_id": "order_order-full-flow-001_20261128_123128_c577b4:bracket-transport:2",
+          "task_id": "transport_de_uid2_bracket-transport",
+          "template_id": "transport_DE",
+          "kind": "transport_de",
+          "selected_device_id": "agv_1",
+          "execution_id": "agv_1#2"
+        }
+      ]
+    },
+    {
+      "case": "part_de_without_cart2_single",
+      "scenario_id": "acceptance_part_de_without_cart2",
+      "run_id": "order_order-part-de-bracket-001_20261128_125702_2d7801",
+      "order_id": "order-part-de-bracket-001",
+      "order_version": 1,
+      "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+      "transport_fleet": "single",
+      "path_reuse": "off",
+      "status": "SUCCEEDED",
+      "acceptance_ok": true,
+      "sim_time": 159.15,
+      "final_count": 0,
+      "unpaired_semi_ce": 0,
+      "stop_reason": "",
+      "scenario_context": {
+        "scenario_id": "acceptance_part_de_without_cart2",
+        "active_device_ids": [
+          "arm_A",
+          "arm_B",
+          "arm_C",
+          "arm_D",
+          "arm_E",
+          "agv_1",
+          "logic_E"
+        ],
+        "added_device_ids": [],
+        "removed_device_ids": [
+          "cart_2"
+        ],
+        "policy_version": "v1_scenario_extension_20261127"
+      },
+      "transport_selections": [
+        {
+          "instance_id": "order_order-part-de-bracket-001_20261128_125702_2d7801:part_de_bracket-u00-b00-s01:1",
+          "task_id": "transport_de_uid1_part_de_bracket-u00-b00-s01",
+          "template_id": "transport_DE",
+          "kind": "transport_de",
+          "selected_device_id": "agv_1",
+          "execution_id": "agv_1#2"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "single full_flow 在 E 臂 AGV 托盘 APPROACHING 阶段复现 single-fleet E 臂托盘问题，本次为 PATH_COLLISION；使用 dual 的 full_flow 通过。",
+    "cart_2 删除实机用例使用 bracket-only part_de_bracket 订单（目标 PART_DE），transport_DE 由 agv_1 执行；不是 FINAL 产品验收。"
+  ]
+}

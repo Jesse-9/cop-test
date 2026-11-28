@@ -3,7 +3,7 @@ title: 仿真模块清单与命名边界
 type: reference
 status: review
 created: 2026-11-06
-updated: 2026-11-21
+updated: 2026-11-27
 scope: src/flexible_factory/simulation
 related:
   - docs/implementation/archive-plans/simulation/simulation-code-optimization-plan.md
@@ -20,6 +20,13 @@ related:
 第 6 节的模块盘点。它记录当前 `src/flexible_factory/simulation/` 的职责、
 消费者类别和命名处置；不复制实现，也不改变任何契约。模块的权威定义仍以
 代码和 [工程参考](../../../../PROJECT_ENGINEERING_REFERENCE.md) 为准。
+
+> 命名迁移（2026-11-27）：类名使用职责名（`BaseUnitController` /
+> `MotionUnitController` / `StationUnitController` / `FlowUnitController`、
+> `FlowScene`、`FlowLayout`、`MotionSafety` 等）；旧 `Stage*` 类名只作为
+> 兼容别名保留，不是第二份实现。配置名使用 `FLOW_*` / `STATION_*` /
+> `MOTION_*`，旧 `STAGE*` 名保留为等值别名；冻结契约 ID、对象 alias 和
+> 历史工件中的阶段词不变。
 
 ## 1. 分类口径
 
@@ -47,10 +54,10 @@ related:
 | 模块 | 主要职责 | 备注 |
 |---|---|---|
 | `simulation/runtime.py` | `build_stage3_runtime()`（双站双臂）与 `build_v1_runtime()`（五岛五臂；`unit_ids` 支持订单子集） | 应用层唯一运行时构建入口；两个 builder 和错误类型分开保留 |
-| `simulation/scene.py` | v1 `Stage4Scene` / `Stage4Unit` 场景解析与契约断言 | `application/coordinator.py`、`artifacts/migration.py` 使用 |
-| `simulation/layout.py` | v1 `L5_UFLOW` 布局、物流线与 `UnitView4` | `application/*`、`execution/arm.py` 使用 |
+| `simulation/scene.py` | v1 `FlowScene` / `FlowUnit` 场景解析与契约断言 | `application/coordinator.py`、`artifacts/migration.py` 使用 |
+| `simulation/layout.py` | v1 `L5_UFLOW` 布局、物流线与 `FlowUnitView` | `application/*`、`execution/arm.py` 使用 |
 | `simulation/assembly_mvp_scene.py` | `assembly_mvp` profile 的独立岛、来料槽、逻辑装配位/输出位静态扩展与只读校验 | 不进入 `config`/`layout` digest；`application/lifecycle.py`、`scene.py`、`contract.py`、`coordinator.py` 使用 |
-| `simulation/unit_controller.py` | `Stage3UnitController` 与 `Stage4UnitController` | UFLOW 执行适配器通过本模块使用控制器类 |
+| `simulation/unit_controller.py` | `StationUnitController` 与 `FlowUnitController` | UFLOW 执行适配器通过本模块使用控制器类 |
 | `simulation/execution/` | 机械臂/AGV 执行适配器 | `application/coordinator.py` 使用；不调用 `sim.step()` |
 | `simulation/motion/path_planning.py` | 规划模块兼容导出层 | 旧导入路径；实现已拆到 `motion/plan_*` |
 
@@ -85,7 +92,7 @@ related:
 | `config_base.py` / `config_motion.py` | 基础/运动层 | v1 常量和容差来源 |
 | `config_dual.py` | 双站层 | Stage3 配置与 v1 共享的会话资源前缀 |
 | `layout_base.py` / `layout_dual.py` | 基础/双站层 | v1 布局派生与双站视图 |
-| `scene_base.py` / `scene_dual.py` | 基础/双站层 | 场景建立原语、Stage3 场景/单元类型、只读校验上下文 (`ValidationContext`)；`adopt_stage4_scene` 缓存 alias 索引 |
+| `scene_base.py` / `scene_dual.py` | 基础/双站层 | 场景建立原语、Stage3 场景/单元类型、只读校验上下文 (`ValidationContext`)；`adopt_flow_scene` 缓存 alias 索引 |
 | `unit_controller_base.py` / `unit_controller_motion.py` | 基础/运动层 | v1 控制器继承链 |
 | `suction_base.py` / `pioneer.py` | 基础层 | 吸盘与差速车基础行为，仍被 v1 组件使用 |
 
@@ -96,7 +103,7 @@ related:
 
 | 模块 | 状态 | 删除条件 |
 |---|---|---|
-| `unit_controller_dual.py` | 仅 re-export `Stage3UnitController`、`TrayCheck` | 全仓库与外部脚本不再导入该路径 |
+| `unit_controller_dual.py` | 仅 re-export `StationUnitController`（含 `Stage3UnitController` 别名）、`TrayCheck` | 全仓库与外部脚本不再导入该路径 |
 | `runtime_dual.py` | 仅 re-export Stage3 builder、共享类型和旧错误名 `RuntimeBuildError` | 全仓库与外部脚本不再导入该路径 |
 | `motion/path_planning.py` | 仅 re-export `motion/plan_*` 的公共符号 | 所有调用方迁移到 `plan_*` 后可删除 |
 

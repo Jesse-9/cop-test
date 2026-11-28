@@ -3,7 +3,7 @@
 本模块只在 worker 线程内装配 CoppeliaSim 会话:
 
     connect ZMQ → LifecycleManager.load/prepare_start → build components
-    → start stepping → Stage4Coordinator(order_plan) → 单步循环
+    → start stepping → RunCoordinator(order_plan) → 单步循环
     → stop/destroy → 运行记录.
 
 HTTP handler / CLI 不直接持有 sim、scene、controller 或 handle. 纯逻辑测试
@@ -25,8 +25,10 @@ from ..domain.process_model import ProcessCatalog
 from ..persistence.db import CatalogDatabase
 from ..persistence.runs import RunRecorder
 from ..simulation import config as cfg
+from .ports.run_recorder import RunRecorderPort
 from .recording import (DEFAULT_SAMPLE_DT, DEFAULT_SIZE, RecordingOptions,
                         make_recorder, parse_size)
+from .run_snapshot import finish_run_record
 
 if TYPE_CHECKING:
     from .orders import OrderRunCommand
@@ -91,7 +93,7 @@ def _start_video(sim, command: "OrderRunCommand",
         return None
     recorder = make_recorder(
         sim, command.run_id, options,
-        layout=getattr(scene, "stage4_layout", None), logger=logger)
+        layout=getattr(scene, "flow_layout", None), logger=logger)
     if recorder is not None:
         recorder.start()
     return recorder
@@ -121,7 +123,7 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
                                                 stop_simulation)
     from .lifecycle import LifecycleManager
     from .run import (build_components_v1, path_reuse_info, setup_logger)
-    from .coordinator import Stage4Coordinator
+    from .coordinator import RunCoordinator
 
     logger = setup_logger(config.log)
     logger.info("[ORDER] start run=%s order=%s@%s artifact=%s fleet=%s "
@@ -140,7 +142,7 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
     manager = LifecycleManager(
         sim, simIK, host=config.host, port=config.port, actor="order",
         artifact_root=config.artifact_root, report_dir=Path(config.out_dir))
-    recorder = None
+    recorder: Optional[RunRecorderPort] = None
     video = None
     coordinator = None
     summary: Optional[dict] = None
@@ -172,7 +174,7 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
             sim, simIK, manager.scene, logger, unit_ids=unit_ids)
         start_stepping(sim)
         video = _start_video(sim, command, config, manager.scene, logger)
-        coordinator = Stage4Coordinator(
+        coordinator = RunCoordinator(
             sim, manager.scene, comp, scenario=cfg.SCENARIO_FULL_FLOW,
             catalog=catalog, order_plan=command.compiled,
             fleet_mode=command.transport_fleet, path_reuse=reuse,
@@ -237,6 +239,9 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
         summary["run_id"] = command.run_id
         summary["artifact_id"] = command.artifact_id
         summary["scene_profile"] = command.scene_profile
+        summary["scenario_context"] = (
+            None if command.scenario_context is None
+            else command.scenario_context.as_dict())
         summary["active_unit_ids"] = list(unit_ids)
         summary["recording"] = video_info
         summary["all_ok"] = bool(
@@ -244,7 +249,8 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
         summary["lifecycle"] = manager.finish_run(
             "DONE" if summary["all_ok"] else "FAILED")
         if recorder is not None:
-            summary["run_record"] = recorder.finish(coordinator, summary)
+            summary["run_record"] = finish_run_record(
+                recorder, coordinator, summary)
         _write_report(config.out_dir, command, summary)
         return summary
     except Exception as exc:
@@ -253,7 +259,8 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
         if video is not None:
             video.close(error=error)
         if recorder is not None:
-            recorder.finish(coordinator, summary, error=error)
+            finish_run_record(
+                recorder, coordinator, summary, error=error)
         try:
             manager.finish_run("FAILED", error)
         except Exception:

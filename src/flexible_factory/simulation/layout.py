@@ -1,6 +1,6 @@
 """layout.py — v1 UFLOW 五岛布局、物流线派生与静态几何校验.
 
-`Stage4Layout` 是不可变布局描述: 五个工位、四条物流线 (含双站层既有的
+`FlowLayout` 是不可变布局描述: 五个工位、四条物流线 (含双站层既有的
 S1→A 输入带)、A→C 固定交接、E 岛两个输入缓冲、四个 AGV dock 和一条
 由西/南/东三段直道组成的外围 AGV 路网. 场景构建/控制器只读取该对象,
 不在控制循环内硬编码坐标.
@@ -206,7 +206,7 @@ class LineSpec:
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass(frozen=True)
-class UnitSpec4:
+class FlowUnitSpec:
     """一个 UR5 工位的世界坐标、角色与可达目标.
 
     `station_pos` 对 A/B 是实体置物台中心; 对 C/D/E 是标称输出位
@@ -417,7 +417,7 @@ def agv_neighbors(nodes: Optional[dict] = None,
     return out
 
 
-def shortest_node_path(layout: "Stage4Layout", start: str, end: str
+def shortest_node_path(layout: "FlowLayout", start: str, end: str
                        ) -> list[str]:
     """按边长度求两节点间最短路径 (Dijkstra); 无解抛 ValueError."""
     nodes = layout.agv_nodes
@@ -449,14 +449,14 @@ def shortest_node_path(layout: "Stage4Layout", start: str, end: str
     return path
 
 
-def lane_for(layout: "Stage4Layout", start: str, end: str) -> str:
+def lane_for(layout: "FlowLayout", start: str, end: str) -> str:
     for edge in layout.agv_edges:
         if {edge.start, edge.end} == {start, end}:
             return edge.lane
     raise ValueError(f"没有连接 {start!r} 与 {end!r} 的直道")
 
 
-def agv_lane_rect(layout: "Stage4Layout", start: str, end: str) -> Rect:
+def agv_lane_rect(layout: "FlowLayout", start: str, end: str) -> Rect:
     """一条直道的 AGV 扫掠矩形 (不含端点 dock footprint).
 
     端点 dock 的占地由 `dock_vs_*` 单独检查; 转向节点的旋转扫掠由
@@ -485,9 +485,9 @@ def agv_turn_radius() -> float:
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass(frozen=True)
-class Stage4Layout:
+class FlowLayout:
     name: str
-    units: tuple[UnitSpec4, ...]
+    units: tuple[FlowUnitSpec, ...]
     lines: dict[str, LineSpec] = field(default_factory=line_specs)
     docks: dict[str, tuple[float, float]] = field(default_factory=dict)
     agv_initial_dock: str = cfg.AGV_INITIAL_DOCK
@@ -509,7 +509,7 @@ class Stage4Layout:
 
     # ── 访问 ────────────────────────────────────────────────
 
-    def unit(self, unit_id: str) -> UnitSpec4:
+    def unit(self, unit_id: str) -> FlowUnitSpec:
         for spec in self.units:
             if spec.unit_id == unit_id:
                 return spec
@@ -520,8 +520,8 @@ class Stage4Layout:
     def unit_ids(self) -> tuple[str, ...]:
         return tuple(spec.unit_id for spec in self.units)
 
-    def view(self, unit_id: str) -> "UnitView4":
-        return UnitView4(layout=self, spec=self.unit(unit_id))
+    def view(self, unit_id: str) -> "FlowUnitView":
+        return FlowUnitView(layout=self, spec=self.unit(unit_id))
 
     @property
     def dock_positions(self) -> dict[str, tuple[float, float]]:
@@ -624,10 +624,10 @@ def _height_datum() -> dict:
             for key, value in cfg.HEIGHT_DATUM.items()}
 
 
-class UnitView4:
+class FlowUnitView:
     """控制器/运行时使用的单工位视图 (只读, 不共享可变状态)."""
 
-    def __init__(self, layout: Stage4Layout, spec: UnitSpec4) -> None:
+    def __init__(self, layout: FlowLayout, spec: FlowUnitSpec) -> None:
         self._layout = layout
         self.spec = spec
 
@@ -712,9 +712,9 @@ class UnitView4:
 # 生产布局
 # ═══════════════════════════════════════════════════════════════
 
-def _unit_from_def(unit_id: str) -> UnitSpec4:
+def _unit_from_def(unit_id: str) -> FlowUnitSpec:
     spec = cfg.UNIT_DEFS[unit_id]
-    return UnitSpec4(
+    return FlowUnitSpec(
         unit_id=unit_id,
         index=int(spec["index"]),
         arm_base=tuple(spec["arm_base"]),
@@ -730,8 +730,8 @@ def _unit_from_def(unit_id: str) -> UnitSpec4:
     )
 
 
-L5_UFLOW = Stage4Layout(
-    name=cfg.STAGE4_LAYOUT_NAME,
+L5_UFLOW = FlowLayout(
+    name=cfg.FLOW_LAYOUT_NAME,
     units=tuple(_unit_from_def(unit_id) for unit_id in cfg.UNIT_IDS),
     docks={unit_id: tuple(cfg.UNIT_DEFS[unit_id]["dock"])
            for unit_id in cfg.UNIT_IDS
@@ -739,13 +739,13 @@ L5_UFLOW = Stage4Layout(
 )
 
 
-def default_layout() -> Stage4Layout:
+def default_layout() -> FlowLayout:
     return L5_UFLOW
 
 
-def _unit_from_dict(data: dict) -> UnitSpec4:
+def _unit_from_dict(data: dict) -> FlowUnitSpec:
     dock = data.get("dock")
-    return UnitSpec4(
+    return FlowUnitSpec(
         unit_id=str(data["unit_id"]),
         index=int(data.get("index", 0)),
         arm_base=tuple(float(v) for v in data["arm_base"]),
@@ -779,7 +779,7 @@ def _line_from_dict(data: dict) -> LineSpec:
     )
 
 
-def layout_from_dict(data: dict) -> Stage4Layout:
+def layout_from_dict(data: dict) -> FlowLayout:
     if not isinstance(data, dict):
         raise ValueError("stage4 layout 必须是对象")
     units = tuple(_unit_from_dict(item) for item in data.get("units") or ())
@@ -814,7 +814,7 @@ def layout_from_dict(data: dict) -> Stage4Layout:
         table_pos = table or cfg.E_OUTPUT_TABLE["position"]
         table_size = (data.get("e_output_table_size")
                       or cfg.E_OUTPUT_TABLE["size"])
-    return Stage4Layout(
+    return FlowLayout(
         name=name, units=units, lines=lines, docks=docks,
         agv_initial_dock=str(data.get("agv_initial_dock",
                                       cfg.AGV_INITIAL_DOCK)),
@@ -840,7 +840,7 @@ def layout_from_dict(data: dict) -> Stage4Layout:
 # 静态校验
 # ═══════════════════════════════════════════════════════════════
 
-def validate_layout(layout: Stage4Layout) -> dict:
+def validate_layout(layout: FlowLayout) -> dict:
     """静态几何与粗可达性检查 (不代替 simIK / 碰撞验证).
 
     检查项:
@@ -1095,7 +1095,7 @@ def validate_layout(layout: Stage4Layout) -> dict:
 # 工位/路线辅助
 # ═══════════════════════════════════════════════════════════════
 
-def arm_adjacency_pairs(layout: Stage4Layout) -> list[tuple[str, str]]:
+def arm_adjacency_pairs(layout: FlowLayout) -> list[tuple[str, str]]:
     """按基座间距导出需要互锁的臂对 (静态, 用于资源表校验)."""
     pairs = []
     specs = list(layout.units)
@@ -1114,3 +1114,11 @@ def zones_for_unit(unit_id: str) -> list[str]:
         if unit_id in pair:
             out.append(zone)
     return [zone for zone in cfg.RESOURCE_ORDER if zone in out]
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# FlowLayout / FlowUnitSpec / FlowUnitView (tracked in the H module naming
+# migration report).
+Stage4Layout = FlowLayout
+UnitSpec4 = FlowUnitSpec
+UnitView4 = FlowUnitView

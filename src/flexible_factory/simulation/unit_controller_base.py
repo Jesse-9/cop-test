@@ -82,7 +82,7 @@ _MOTION_STATES = {
 }
 
 
-class Stage1UnitController:
+class BaseUnitController:
     #: 取放使用的托盘别名; 由 ArmExecutor 按车辆注入, 空表示沿用 AGV 托盘。
     tray_alias = ""
     #: 托盘厚度; 与 tray_alias 配套, 用于按实测托盘位姿算承载面高度。
@@ -919,3 +919,8 @@ class Stage1UnitController:
         if self.target == "agv" and self.agv is not None:
             return self._agv_done
         return True
+
+
+# Temporary compatibility alias; remove after all callers migrate to
+# BaseUnitController (tracked in the H module naming migration report).
+Stage1UnitController = BaseUnitController

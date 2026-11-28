@@ -11,7 +11,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from flexible_factory import spec
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.default_process import default_catalog
 from flexible_factory.domain.materials import (ItemType, MaterialRegistry,
                                                RecordState)
@@ -45,7 +45,7 @@ class _Sim:
 
 
 class _Scene:
-    stage4_layout = default_layout()
+    flow_layout = default_layout()
 
     def __init__(self) -> None:
         self.next_handle = 700
@@ -186,7 +186,7 @@ class _StubAgvExecutor:
 
 
 def _coordinator(scenario: str = "full_flow",
-                 batch: dict[str, int] | None = None) -> Stage4Coordinator:
+                 batch: dict[str, int] | None = None) -> RunCoordinator:
     sim = _Sim()
     scene = _Scene()
     materials = _Materials()
@@ -199,7 +199,7 @@ def _coordinator(scenario: str = "full_flow",
         "suction": {unit_id: _Suction() for unit_id in "ABCDE"},
         "conveyor": None,
     }
-    coordinator = Stage4Coordinator(sim, scene, comp, scenario=scenario,
+    coordinator = RunCoordinator(sim, scene, comp, scenario=scenario,
                                    batch=batch)
     coordinator.arm_executors = {
         f"arm_{unit_id}": _StubArm(unit_id) for unit_id in "ABCDE"}
@@ -342,7 +342,7 @@ def test_verification_failure_freezes_without_unlocking_successor():
 # E 合流
 # ═══════════════════════════════════════════════════════════════
 
-def _complete_route(coordinator: Stage4Coordinator, entry_id: str,
+def _complete_route(coordinator: RunCoordinator, entry_id: str,
                     uid: int) -> None:
     instances = coordinator.op_runtime.instantiate_entry(
         entry_id, uid, sim_time=0.0)
@@ -354,7 +354,7 @@ def _complete_route(coordinator: Stage4Coordinator, entry_id: str,
             sim_time=index * 1.0 + 0.5)
 
 
-def _register_buffer_materials(coordinator: Stage4Coordinator) -> None:
+def _register_buffer_materials(coordinator: RunCoordinator) -> None:
     scene = coordinator.scene
     materials = coordinator.materials
     flow = coordinator.flow

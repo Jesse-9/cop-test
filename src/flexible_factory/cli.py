@@ -32,6 +32,8 @@ from .application.report import (report_genealogy, report_run, report_runs,
 from .application.lifecycle import (LifecycleError, LifecycleManager,
                                     ValidationFailedError)
 from .application.orders import OrderService
+from .application.scenario import (ScenarioError, load_scenario_file,
+                                   validate_scenario)
 from .application.recording import (DEFAULT_SAMPLE_DT, DEFAULT_SIZE,
                                     RecordingError, ensure_available,
                                     options_from_cli)
@@ -332,10 +334,10 @@ def _fleet_artifact_checker(store: sa.ArtifactStore):
     return check
 
 
-def _order_service(ns, *, runner=None) -> OrderService:
+def _order_service(ns, *, runner=None, catalog=None) -> OrderService:
     database = _catalog_db(ns)
     initialize_database(database)
-    catalog = _order_catalog(ns)
+    catalog = _order_catalog(ns) if catalog is None else catalog
     resolver = None
     loader = None
     checker = None
@@ -352,7 +354,7 @@ def _order_service(ns, *, runner=None) -> OrderService:
         fleet_artifact_checker=checker)
 
 
-def _order_runner(ns):
+def _order_runner(ns, *, catalog=None):
     from .application.order_runner import (OrderRunnerConfig,
                                            make_order_runner)
     record_db = Path(ns.db) if ns.run_records == "on" else None
@@ -370,7 +372,8 @@ def _order_runner(ns):
         record_size=str(getattr(ns, "record_size", DEFAULT_SIZE)),
         record_sample_dt=float(getattr(ns, "record_sample_dt",
                                        DEFAULT_SAMPLE_DT)),
-        log=ns.log, out_dir=Path(ns.out_dir)), catalog=_order_catalog(ns))
+        log=ns.log, out_dir=Path(ns.out_dir)),
+        catalog=(_order_catalog(ns) if catalog is None else catalog))
 
 
 def cmd_order_validate(ns) -> int:
@@ -450,6 +453,73 @@ def cmd_order_start(ns) -> int:
         artifact_id=ns.artifact_id, max_sim_time=ns.max_time,
         transport_fleet=ns.transport_fleet, path_reuse=ns.path_reuse,
         record=(ns.record == "on"))
+    _print(result)
+    return 0 if result.get("status") == "SUCCEEDED" else 1
+
+
+def _validate_scenario_cli(ns):
+    """CLI 共用的场景解析/预检; 返回 ScenarioValidation."""
+    service = _order_service(ns)
+    spec_data = load_scenario_file(ns.file)
+    return validate_scenario(
+        spec_data, catalog=service.catalog,
+        artifact_store=_store(ns),
+        order_repository=service.repository)
+
+
+def _print_scenario_summary(validation) -> None:
+    spec_data = validation.spec
+    print(f"scenario: {spec_data.scenario_id}")
+    print(f"artifact: {validation.artifact_id}")
+    print(f"profile: {validation.scene_profile}")
+    print(f"order: {spec_data.order_id}@{spec_data.order_version}")
+    print(f"active devices: {len(validation.projection.active_device_ids)}")
+    print("ok")
+
+
+def cmd_scenario_validate(ns) -> int:
+    try:
+        validation = _validate_scenario_cli(ns)
+    except ScenarioError as exc:
+        if ns.json:
+            _print({"error": {"code": exc.code, "message": str(exc)}})
+        else:
+            print(f"[ERROR] {exc.code}: {exc}", file=sys.stderr)
+        return 1
+    if ns.json:
+        _print(validation.report)
+    else:
+        _print_scenario_summary(validation)
+    return 0
+
+
+def cmd_scenario_run(ns) -> int:
+    try:
+        validation = _validate_scenario_cli(ns)
+    except ScenarioError as exc:
+        print(f"[ERROR] {exc.code}: {exc}", file=sys.stderr)
+        return 2
+    spec_data = validation.spec
+    if spec_data.record_video:
+        try:
+            options_from_cli(
+                record="on", out_dir=ns.record_dir, size=ns.record_size,
+                sample_dt=ns.record_sample_dt)
+            ensure_available()
+        except (RecordingError, ValueError) as exc:
+            print(f"[ERROR] 录制配置无效: {exc}", file=sys.stderr)
+            return 2
+    projected = validation.projection.catalog
+    service = _order_service(ns, catalog=projected)
+    result = service.run_sync(
+        spec_data.order_id, spec_data.order_version,
+        _order_runner(ns, catalog=projected),
+        artifact_id=validation.artifact_id,
+        max_sim_time=spec_data.max_sim_time,
+        transport_fleet=spec_data.transport_fleet,
+        path_reuse=spec_data.path_reuse,
+        record=spec_data.record_video,
+        scenario_context=validation.run_context())
     _print(result)
     return 0 if result.get("status") == "SUCCEEDED" else 1
 
@@ -834,6 +904,47 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--order-id", default="")
     p.add_argument("--limit", type=int, default=50)
     p.set_defaults(func=cmd_order_runs)
+
+    scenario_parser = sub.add_parser(
+        "scenario", help="场景文件: 预检/运行 (复用现有订单 runner)")
+    scenario_sub = scenario_parser.add_subparsers(
+        dest="scenario_command", required=True)
+
+    def _scenario_command(name: str,
+                          help_text: str) -> argparse.ArgumentParser:
+        child = scenario_sub.add_parser(name, help=help_text)
+        child.add_argument("--file", required=True,
+                           help="场景 JSON 文件, 或 '-' 从 stdin 读取")
+        child.add_argument("--db", default=str(spec.CATALOG_DB),
+                           help="SQLite 数据库路径")
+        child.add_argument("--catalog-source", choices=["code", "db"],
+                           default="code",
+                           help="订单模板来源; db 必须与代码目录等价")
+        return child
+
+    p = _scenario_command("validate", "只读校验场景文件/工件/订单")
+    p.add_argument("--artifact-root", default=None,
+                   help="v1 工件根 (默认 docs/scene_artifacts)")
+    p.add_argument("--json", action="store_true",
+                   help="输出稳定 JSON 预检报告")
+    p.set_defaults(func=cmd_scenario_validate)
+
+    p = _scenario_command("run", "校验后复用现有订单 runner 启动场景")
+    p.add_argument("--path-library-root",
+                   default=str(spec.PATH_LIBRARY_ROOT),
+                   help="路径记录根目录; 不得位于场景工件目录内")
+    p.add_argument("--run-records", choices=["on", "off"], default="on")
+    p.add_argument("--record-dir", default=str(spec.RECORDING_DIR),
+                   help="录像输出目录; 不得位于场景工件目录内")
+    p.add_argument("--record-size", default=DEFAULT_SIZE,
+                   help="录像分辨率, 必须为偶数 (默认 1280x720)")
+    p.add_argument("--record-sample-dt", type=float,
+                   default=DEFAULT_SAMPLE_DT,
+                   help="每帧对应的仿真时间 (s)")
+    _add_common(p)
+    p.add_argument("--log", default=spec.DEFAULT_LOG_FILE)
+    p.add_argument("--out-dir", default=str(REPORT_DIR))
+    p.set_defaults(func=cmd_scenario_run)
 
     api_parser = sub.add_parser(
         "api", help="订单 HTTP 服务 (阶段 3)")

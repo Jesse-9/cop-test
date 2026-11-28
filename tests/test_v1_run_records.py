@@ -10,6 +10,7 @@ import pytest
 from flexible_factory.application.report import (report_genealogy,
                                                  report_run, report_timeline,
                                                  report_waits)
+from flexible_factory.application.run_snapshot import build_run_snapshot
 from flexible_factory.cli import build_parser, main
 from flexible_factory.domain.default_process import (DEFAULT_RECIPE_ID,
                                                      default_catalog)
@@ -135,11 +136,13 @@ def _record_run(database: CatalogDatabase, run_id: str = "run_test_1",
                 summary: dict | None = None,
                 coordinator=None) -> tuple[RunRecorder, dict]:
     coordinator = coordinator or _fixture_data()
+    summary = summary or _summary()
     recorder = RunRecorder(
         database, run_id=run_id, scenario="full_flow",
         artifact_id="v1/L5_UFLOW/v001", catalog_source="code")
     assert recorder.start(sim_time=0.0)["ok"]
-    result = recorder.finish(coordinator, summary or _summary())
+    result = recorder.finish(
+        build_run_snapshot(coordinator, summary, run_id=run_id), summary)
     return recorder, result
 
 
@@ -154,6 +157,15 @@ def database(tmp_path) -> CatalogDatabase:
 # ═══════════════════════════════════════════════════════════════
 # 写入
 # ═══════════════════════════════════════════════════════════════
+
+def test_run_recorder_satisfies_port_surface(database):
+    from flexible_factory.application.ports import RunRecorderPort
+
+    recorder = RunRecorder(database, run_id="run_port", scenario="full_flow")
+    assert isinstance(recorder, RunRecorderPort)
+    assert recorder.run_id == "run_port"
+    assert recorder.result is None
+
 
 def test_recorder_writes_run_operations_materials_and_events(database):
     _recorder, result = _record_run(database)
@@ -273,7 +285,10 @@ def test_recorder_uses_real_operation_runtime_instances(database):
     recorder = RunRecorder(
         database, run_id="run_real_runtime", scenario="full_flow")
     assert recorder.start(sim_time=0.0)["ok"]
-    result = recorder.finish(coordinator, _summary())
+    summary = _summary()
+    result = recorder.finish(
+        build_run_snapshot(coordinator, summary, run_id="run_real_runtime"),
+        summary)
     assert result["ok"] is True, result["error"]
     assert result["counts"]["operation_instances"] == len(created)
     report = report_run(database, "run_real_runtime")
@@ -283,11 +298,29 @@ def test_recorder_uses_real_operation_runtime_instances(database):
 
 def test_recorder_finish_is_idempotent(database):
     recorder, result = _record_run(database)
-    again = recorder.finish(_fixture_data(), _summary())
+    summary = _summary()
+    again = recorder.finish(
+        build_run_snapshot(_fixture_data(), summary, run_id="run_test_1"),
+        summary)
     assert again == result
     assert report_run(database, "run_test_1")["counts"][
         "operation_states"] == {"DONE": 2}
     assert recorder.start(sim_time=0.0)["changed"] is False
+
+
+def test_recorder_rejects_snapshot_for_another_run(database):
+    summary = _summary()
+    recorder = RunRecorder(
+        database, run_id="run_mismatch", scenario="full_flow")
+    assert recorder.start(sim_time=0.0)["ok"]
+    result = recorder.finish(
+        build_run_snapshot(_fixture_data(), summary, run_id="run_other"),
+        summary)
+    assert result["ok"] is False
+    assert "run_id" in result["error"]
+    report = report_run(database, "run_mismatch")
+    assert report["status"] == "FAILED"
+    assert "RunSnapshot.run_id" in report["failure_reason"]
 
 
 def test_persistence_failure_marks_run_failed_without_raising(

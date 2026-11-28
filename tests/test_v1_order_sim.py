@@ -27,7 +27,7 @@ from flexible_factory import spec
 from flexible_factory.application.orders import OrderService
 from flexible_factory.application.order_runner import (OrderRunnerConfig,
                                                        make_order_runner)
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.default_process import default_catalog
 from flexible_factory.domain.materials import ItemType
 from flexible_factory.domain.order_compiler import OrderDagCompiler
@@ -231,7 +231,7 @@ def test_node_precheck_rejects_only_dependent_branch():
     compiled = OrderDagCompiler(catalog).compile(
         order, run_id="sim-node-precheck")
     with open_context() as ctx:
-        coordinator = Stage4Coordinator(
+        coordinator = RunCoordinator(
             ctx.sim, ctx.scene, ctx.comp, scenario="full_flow",
             logger=ctx.logger, order_plan=compiled)
         coordinator.arm_executors["arm_A"] = _PrecheckFailExecutor()
@@ -291,7 +291,7 @@ def test_global_safety_latch_aborts_order():
     compiled = OrderDagCompiler(catalog).compile(
         order, run_id="sim-global-safety")
     with open_context() as ctx:
-        coordinator = Stage4Coordinator(
+        coordinator = RunCoordinator(
             ctx.sim, ctx.scene, ctx.comp, scenario="full_flow",
             logger=ctx.logger, order_plan=compiled)
         coordinator.start(ctx.sim.getSimulationTime())

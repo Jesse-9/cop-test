@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from flexible_factory.application.run_snapshot import build_run_snapshot
 from flexible_factory.domain.operation_runtime import (OperationInstance,
                                                        TaskStatus)
 from flexible_factory.persistence.db import (CatalogDatabase,
@@ -170,9 +171,10 @@ def test_run_record_maps_cancelled_state_without_schema_break(repository):
     recorder = RunRecorder(repository.database, run_id="run_cancel",
                            scenario="order")
     assert recorder.start(sim_time=0.0)["ok"]
+    summary = {"acceptance": {"ok": False}, "sim_time": 1.0}
     assert recorder.finish(
-        coordinator, {"acceptance": {"ok": False}, "sim_time": 1.0},
-        status="FAILED")["ok"]
+        build_run_snapshot(coordinator, summary, run_id="run_cancel"),
+        summary, status="FAILED")["ok"]
     summary = run_summary(repository.database, "run_cancel")
     assert summary["counts"]["operation_states"] == {"BLOCKED": 1}
     timeline = operation_timeline(repository.database, run_id="run_cancel")

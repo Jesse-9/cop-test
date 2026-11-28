@@ -31,18 +31,18 @@ REJECT_RELEASE_CORRECTION = "REJECT_RELEASE_CORRECTION"
 
 
 @dataclass
-class Stage2AttachResult(AttachResult):
+class MotionAttachResult(AttachResult):
     contact: Optional[ContactEvaluation] = None
     transform: Optional[list[float]] = None
 
 @dataclass
-class Stage2ReleaseResult(ReleaseResult):
+class MotionReleaseResult(ReleaseResult):
     correction_pos: float = 0.0
     correction_ang: float = 0.0
     release_pose: Optional[list[float]] = None
 
 
-class Stage2SuctionController(SuctionController):
+class MotionSuctionController(SuctionController):
     def __init__(self, sim, manager, tcp_handle: int, sensor_handle: int,
                  link_handle: int = -1, release_parent: int = -1,
                  logger=None, pad_handle: int = -1,
@@ -98,11 +98,11 @@ class Stage2SuctionController(SuctionController):
         try:
             evaluation = self.evaluate(target_uid)
         except Exception as exc:
-            return Stage2AttachResult(
+            return MotionAttachResult(
                 REJECT_CONTACT_GEOMETRY,
                 f"接触几何读取失败: {type(exc).__name__}: {exc}")
         if evaluation is None:
-            return Stage2AttachResult(
+            return MotionAttachResult(
                 REJECT_CONTACT_GEOMETRY, f"UID {target_uid} 无法计算接触几何")
         self.last_contact = evaluation
         if not evaluation.valid:
@@ -110,14 +110,14 @@ class Stage2SuctionController(SuctionController):
                 self.logger.warning(
                     "[SUCTION] uid=%s 接触判据拒绝: %s",
                     target_uid, list(evaluation.reasons))
-            return Stage2AttachResult(
+            return MotionAttachResult(
                 REJECT_CONTACT_GEOMETRY,
                 f"外表面接触不合格: {list(evaluation.reasons)}",
                 contact=evaluation)
 
         result = super().attach(target_uid, sim_time)
         if not result.ok:
-            return Stage2AttachResult(result.code, result.message,
+            return MotionAttachResult(result.code, result.message,
                                       contact=evaluation)
         rec = self.manager.by_uid(target_uid)
         transform = self._relative_transform(
@@ -132,7 +132,7 @@ class Stage2SuctionController(SuctionController):
                 target_uid, [round(v, 5) for v in transform],
                 evaluation.signed_distance, evaluation.lateral_offset,
                 evaluation.normal_angle)
-        return Stage2AttachResult(ATTACH_OK, result.message,
+        return MotionAttachResult(ATTACH_OK, result.message,
                                   contact=evaluation, transform=transform)
 
     # ── 释放 ────────────────────────────────────────────────
@@ -142,18 +142,18 @@ class Stage2SuctionController(SuctionController):
                 support_z: float | None = None) -> ReleaseResult:
         rec = self.manager.by_uid(target_uid)
         if rec is None or rec.sim_handle is None:
-            return Stage2ReleaseResult(False, f"UID {target_uid} 未登记")
+            return MotionReleaseResult(False, f"UID {target_uid} 未登记")
         try:
             actual = self.material_pose(rec.sim_handle)
         except Exception as exc:
-            return Stage2ReleaseResult(
+            return MotionReleaseResult(
                 False, f"释放前无法读取真实物料位姿: {exc}")
         target = [float(v) for v in material_pose]
         correction_pos = math.dist(actual[:3], target[:3])
         correction_ang = quat_angle_between(actual[3:7], target[3:7])
         if correction_pos > cfg.RELEASE_POSE_CORRECTION_MAX or \
                 correction_ang > cfg.RELEASE_ANGLE_CORRECTION_MAX:
-            return Stage2ReleaseResult(
+            return MotionReleaseResult(
                 False,
                 f"RELEASE_CORRECTION_EXCEEDED: pos={correction_pos:.4f} m "
                 f"ang={correction_ang:.4f} rad",
@@ -171,7 +171,7 @@ class Stage2SuctionController(SuctionController):
                 "[SUCTION] uid=%s release correction pos=%.4f ang=%.4f "
                 "(保持世界位姿解绑)", target_uid, correction_pos,
                 correction_ang)
-        return Stage2ReleaseResult(
+        return MotionReleaseResult(
             result.ok, result.message, stable=result.stable,
             penetration=result.penetration,
             correction_pos=correction_pos, correction_ang=correction_ang,
@@ -188,3 +188,11 @@ class Stage2SuctionController(SuctionController):
                           [m[0] - p[0], m[1] - p[1], m[2] - p[2]])
         q = quat_multiply(quat_conjugate(p[3:7]), m[3:7])
         return [*rel, *q]
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# MotionSuctionController / MotionAttachResult / MotionReleaseResult
+# (tracked in the H module naming migration report).
+Stage2SuctionController = MotionSuctionController
+Stage2AttachResult = MotionAttachResult
+Stage2ReleaseResult = MotionReleaseResult

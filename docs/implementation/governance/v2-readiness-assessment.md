@@ -2,7 +2,7 @@
 title: v2 启动准备度与 v1 阶段盘点
 type: assessment
 created: 2026-11-09
-updated: 2026-11-24
+updated: 2026-11-27
 status: current
 scope: flexible-factory v1 -> v2
 ---
@@ -36,6 +36,7 @@ v1 已形成可运行产品和订单工作台：受保护的 `L5_UFLOW` 工件�
 | 订单 DAG 阶段 9：场景 profile 能力目录 | 已实施，CoppeliaSim 限定验收通过 | `/api/templates` 从工件 manifest 返回 `scene_profile`/目标与入口物料/模板/区域；前端目录驱动选择并在切换工件后阻断或清理跨 profile 草稿；planner 支持已登记的 `mvp_pair_assembly` 直接来料 join；启动前按工件 profile 拒绝跨 profile 订单。CoppeliaSim 4.10 完成 full_flow 直达/绕行与 MVP 压缩机/法兰四个 UI run，父子 UID 均 `[1,2]`；full_flow 因本次 single E 臂托盘对位问题使用 dual，MVP 旧工件已按当前 config 重建为 v002。未实现通用 recipe 编译、任意直接输入 join、多订单并发或路线并行 | [阶段 9 方案](../archive-plans/order-orchestration/v1-order-dag-phase-09-scene-profile-order-catalog.md)、[阶段 9 报告](../reports/order-orchestration/v1-order-dag-phase-09-scene-profile-order-catalog.md) |
 | 订单方案目录（工作台工艺路线包装） | 已实施，纯逻辑/API/前端 E2E 验证 | 15 个内置 OrderVariant（7 个完整路线 + 8 个工序前缀/运输变体），订单列表按机械臂/运输/差异 chips 展示并一键创建普通订单；确定性 materializer + 现有 validator/compiler，订单 `source=manual` + `note=variant:<id>`，无 DB 迁移、不自动启动。生产变体复用阶段 7/9 实机证据；前缀/运输变体标 compiler-only；车队仅展示提示，两车仅在 full_flow 绕行 + v005 dual 下同时载货 | [订单方案目录方案](../archive-plans/order-orchestration/v1-order-variant-catalog-workbench.md)、[实施报告](../reports/order-orchestration/v1-order-variant-catalog-workbench.md) |
 | 订单运行路径复用接入 | 已实施，纯逻辑/API/前端 E2E 验证 | 前端启动对话框默认 `CACHE_THEN_PLAN`；`api serve`/`order start`/API body 可选 `off`/`PLAN_ONLY`/`CACHE_ONLY`/`CACHE_THEN_PLAN`；runner 构造 `PathReusePolicy` 传给 coordinator，summary 记录 lookup/replay/fallback/planner 统计。仅覆盖五臂 `PLACING` 单目标段；无 DB 迁移、无新路径记录格式，未新增实机验收 | [方案](../archive-plans/order-orchestration/v1-order-run-path-reuse.md)、[实施报告](../reports/order-orchestration/v1-order-run-path-reuse.md) |
+| 应用编排模块边界整理 | 已实施（离线验证） | 运行快照 DTO/`RunRecorderPort`、验收只读投影、application 车队策略导入收紧；`RunRecorder` 不再读取协调器私有字段；`SimulationGateway`/`bootstrap`/`use_cases` 未实施；未改 tick/控制器/工件，未执行 CoppeliaSim 验收 | [实施报告](../reports/architecture/v1-application-module-boundaries.md)、[归档方案](../archive-plans/architecture/application-module-boundaries.md) |
 | 目录/运行记录/知识图谱持久化 | 部分实现 | SQLite 目录、运行记录、Neo4j dump 导入链均有实现记录；真实 dump 的 Docker 端到端、备份恢复演练、记录保留策略及 Q5/Q6 查询仍有缺口 | [剩余工作](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md)、[目录持久化报告](../reports/data-platform/v1-catalog-persistence.md)、[运行记录报告](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱报告](../reports/data-platform/v1-knowledge-graph-import.md) |
 | 本地数据库仪表盘前端优化 | 提案，未实施 | 现有 CLI/HTML 可查看数据；仪表盘改版方案与 UI 蓝图尚未形成实施报告 | [优化方案](../plans/data-platform/db-dashboard-frontend-optimization.md)、[UI 蓝图](../plans/data-platform/db-dashboard-ui-blueprint.md) |
 | v1 启动性能优化 | 部分实施，性能已计时 | P1/P2 代码落地；正常 load 路径 `prepare_start` 25→12.1–12.2 s（alias 缓存后 8.5–9.6 s）、五台影子运行时 47.9→20.3–21.4 s；最新 `startup_total_wall` 79.97–88.61 s（旧口径 130–210 s 为重叠求和）；full_flow 功能验收通过（1 FINAL/343.85 s），清理修复复测 leftover=[]；P3 4 臂子集订单通过（B 跳过，1 FINAL，leftover=[]）；P4 与计时归因未实施 | [剩余工作](../plans/simulation/v1-startup-performance-optimization-remaining.md)、[完整方案（归档）](../archive-plans/simulation/v1-startup-performance-optimization.md)、[报告](../reports/simulation/v1-startup-performance-optimization.md) |

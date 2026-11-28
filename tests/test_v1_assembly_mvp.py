@@ -429,7 +429,7 @@ class _FakeScene:
     def __init__(self, sim: _FakeSim) -> None:
         self.sim = sim
         self.handles = {"Island": self._root()}
-        self.stage4_layout = default_layout()
+        self.flow_layout = default_layout()
         self.scene_profile = "full_flow"
 
     def _root(self) -> int:
@@ -491,6 +491,7 @@ def test_extension_contract_payload_roundtrip():
 def test_mvp_run_record_persists_product_genealogy(tmp_path):
     from flexible_factory.application.report import (report_genealogy,
                                                      report_run)
+    from flexible_factory.application.run_snapshot import build_run_snapshot
     from flexible_factory.persistence.runs import RunRecorder
 
     database = CatalogDatabase(tmp_path / "mvp_records.db")
@@ -499,7 +500,10 @@ def test_mvp_run_record_persists_product_genealogy(tmp_path):
     recorder = RunRecorder(database, run_id="mvp_record", scenario="order",
                            artifact_id="mvp-artifact")
     assert recorder.start(sim_time=0.0)["ok"]
-    result = recorder.finish(coordinator, coordinator.summary())
+    summary = coordinator.summary()
+    result = recorder.finish(
+        build_run_snapshot(coordinator, summary, run_id="mvp_record"),
+        summary)
     assert result["ok"] is True and result["status"] == "DONE"
     assert result["counts"]["genealogy_edges"] == 2
     report = report_run(database, "mvp_record")

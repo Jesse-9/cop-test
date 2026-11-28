@@ -3,7 +3,7 @@ title: v1 启动性能优化剩余工作 — P4 与计时归因
 type: plan
 status: proposed
 created: 2026-11-24
-updated: 2026-11-25
+updated: 2026-11-27
 scope: v1 启动性能 / 长驻 worker / 未实施
 related:
   - ../../reports/simulation/v1-startup-performance-optimization.md
@@ -21,8 +21,10 @@ related:
 
 ## 1. P4：长驻 worker 运行时复用（暂缓）
 
-**方向：**只对 `api serve` 等长驻 worker 的第 2 次及以后运行复用
-`Stage4Runtime`，不重新 `loadScene`。CLI/新进程不适用。
+**方向：**只评估 `H-api` 等长驻 worker 的第 2 次及以后运行复用
+`H-simulation` 的 `FlowRuntime`，不重新 `loadScene`。CLI/新进程不适用。
+`Stage4Runtime` 是保留的兼容别名；本工作属于仿真运行时生命周期，不新建
+`H-application` runtime 或跨进程服务层。
 
 **前置条件（缺一不可）：**
 
@@ -40,7 +42,7 @@ related:
 ## 2. 计时归因补齐（部分已具备）
 
 **现状：**`tools/measure_startup_stages.py` 已实现
-`profile.adopt_stage4_scene`、`profile.ensure_scene`、
+`profile.adopt_stage4_scene`（历史兼容计时键）、`profile.ensure_scene`、
 `profile.build_validation_context`、`profile.validate_artifact`、
 `profile.validate_contract` 子阶段计时，并记录 simulator、config digest、
 artifact ID 和 manifest digest；清理残留复测已有 `leftover=[]` 结果。
@@ -51,7 +53,7 @@ artifact ID 和 manifest digest；清理残留复测已有 `leftover=[]` 结果�
 
 1. 在 `tools/measure_startup_stages.py` 中把 `loadScene` 从
    `artifact_load` 中拆成独立计时字段，或明确记录 `artifact_load −
-   profile.adopt_stage4_scene` 的可复算关系；不改变产品代码。
+   profile.adopt_stage4_scene`（历史字段名）的可复算关系；不改变产品代码。
 2. 在计时 JSON 中补充 `layout_digest`；simulator/config/artifact 字段已有，
    保持兼容。
 3. 在同一机器上做 A/B 交替（至少 3 次/组），报告中位数和波动；不只比较

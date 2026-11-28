@@ -2,16 +2,16 @@
 
 本模块包含两个场景级入口:
 
-  - :func:`build_stage3_runtime`: 双站层两台 UR5, 另一台真实臂作为障碍,
-    错误类型为 :class:`Stage3RuntimeBuildError` (STAGE3_RUNTIME);
+  - :func:`build_station_runtime`: 双站层两台 UR5, 另一台真实臂作为障碍,
+    错误类型为 :class:`StationRuntimeBuildError` (STATION_RUNTIME);
   - :func:`build_v1_runtime`: UFLOW 层五台 UR5, 其余四台真实臂和包络附近
-    的物流线纳入工作区, 错误类型为 :class:`RuntimeBuildError`
-    (STAGE4_RUNTIME).
+    的物流线纳入工作区, 错误类型为 :class:`FlowRuntimeBuildError`
+    (FLOW_RUNTIME).
 
 每台工位拥有**独立**:
   - 影子 UR5 / suction pad / TCP / 载荷副本;
   - 碰撞集合与 `ConfigurationChecker` / `LocalPlanner`;
-  - `Stage2Safety` 锁存;
+  - `MotionSafety` 锁存;
   - simIK environment (由 runner 为每台臂各建一个 `Ur5IkController`).
 
 共享的只有纯配置/算法和工作区几何: 物流线的承载 pad、置物台、仓库、
@@ -34,29 +34,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import config_base as base
-from .runtime_common import (DiscoveryCache, Stage3ArmRuntime, Stage3Runtime,
+from .runtime_common import (DiscoveryCache, SessionArmRuntime, SessionRuntime,
                              UnitSceneView, build_arm_runtime)
 
 from . import config as cfg
 from . import config_dual as dualcfg
-from .scene import Stage4Scene
-from .scene_dual import Stage3Scene
+from .scene import FlowScene
+from .scene_dual import StationScene
+from ..modules import module_metadata
 
 __all__ = [
-    "RuntimeBuildError",
-    "Stage3RuntimeBuildError",
-    "Stage4Runtime",
-    "build_stage3_runtime",
+    "FlowRuntimeBuildError",
+    "StationRuntimeBuildError",
+    "FlowRuntime",
+    "build_station_runtime",
     "build_v1_runtime",
 ]
 
 
-class RuntimeBuildError(RuntimeError):
-    code = "STAGE4_RUNTIME"
+class FlowRuntimeBuildError(RuntimeError):
+    code = "FLOW_RUNTIME"
 
 
-class Stage3RuntimeBuildError(RuntimeError):
-    code = "STAGE3_RUNTIME"
+class StationRuntimeBuildError(RuntimeError):
+    code = "STATION_RUNTIME"
 
 
 def normalize_unit_ids(unit_ids=None) -> tuple[str, ...]:
@@ -79,13 +80,14 @@ def normalize_unit_ids(unit_ids=None) -> tuple[str, ...]:
 
 
 @dataclass
-class Stage4Runtime(Stage3Runtime):
+class FlowRuntime(SessionRuntime):
     """指定工位的会话资源集合 (字段语义与阶段三一致)."""
 
     def as_dict(self) -> dict:
         return {
-            "controller_id": cfg.STAGE4_CONTROLLER_ID,
-            "contract_version": cfg.STAGE4_CONTRACT_VERSION,
+            "module": module_metadata("h-simulation", include_legacy=True),
+            "controller_id": cfg.FLOW_CONTROLLER_ID,
+            "contract_version": cfg.FLOW_CONTRACT_VERSION,
             "arms": {unit_id: arm.as_dict()
                      for unit_id, arm in self.arms.items()},
             "query_semantics": self.semantics,
@@ -93,7 +95,7 @@ class Stage4Runtime(Stage3Runtime):
         }
 
 
-def _other_unit_obstacles(sim, scene: Stage3Scene, unit_id: str,
+def _other_unit_obstacles(sim, scene: StationScene, unit_id: str,
                           discovery: DiscoveryCache
                           ) -> tuple[list[int], dict]:
     """另一台真实臂的可见连杆、吸盘 Body 与岛体 (作为本臂障碍)."""
@@ -112,20 +114,20 @@ def _other_unit_obstacles(sim, scene: Stage3Scene, unit_id: str,
     }
 
 
-def build_stage3_runtime(sim, scene: Stage3Scene, ik_by_unit: dict,
-                         logger=None) -> Stage3Runtime:
+def build_station_runtime(sim, scene: StationScene, ik_by_unit: dict,
+                         logger=None) -> SessionRuntime:
     """构建两台影子臂/碰撞集合/规划器/锁存; 仿真必须处于停止态."""
     try:
         state = int(sim.getSimulationState())
     except Exception as exc:
-        raise Stage3RuntimeBuildError(f"无法读取仿真状态: {exc}") from exc
+        raise StationRuntimeBuildError(f"无法读取仿真状态: {exc}") from exc
     if state != int(sim.simulation_stopped):
-        raise Stage3RuntimeBuildError(
+        raise StationRuntimeBuildError(
             f"阶段三运行时必须在仿真停止态构建 (state={state})")
 
     station_aliases = tuple(scene.unit(uid).aliases["station"]
                             for uid in ("A", "B"))
-    arms: dict[str, Stage3ArmRuntime] = {}
+    arms: dict[str, SessionArmRuntime] = {}
     semantics: dict = {}
     discovery = DiscoveryCache()
     for unit_id in ("A", "B"):
@@ -142,7 +144,7 @@ def build_stage3_runtime(sim, scene: Stage3Scene, ik_by_unit: dict,
                 obstacle_key="other_unit",
                 ik=ik_by_unit[unit_id],
                 probe_semantics=not semantics,
-                error_cls=Stage3RuntimeBuildError,
+                error_cls=StationRuntimeBuildError,
                 discovery=discovery,
                 logger=logger)
         except Exception:
@@ -154,7 +156,7 @@ def build_stage3_runtime(sim, scene: Stage3Scene, ik_by_unit: dict,
         if probed is not None:
             semantics = probed
 
-    runtime = Stage3Runtime(
+    runtime = SessionRuntime(
         sim=sim, scene=scene, arms=arms, semantics=semantics,
         startup={
             "units": [uid for uid in ("A", "B")],
@@ -164,10 +166,10 @@ def build_stage3_runtime(sim, scene: Stage3Scene, ik_by_unit: dict,
         },
         query_restore=discovery.query_restore,
         session_prefix=dualcfg.SESSION_RESOURCE_PREFIX,
-        build_error=Stage3RuntimeBuildError)
+        build_error=StationRuntimeBuildError)
     if logger:
         logger.info(
-            "[STAGE3] 运行时构建完成: units=A/B, FK ok, cup_r=%.6f, "
+            "[STATION] 运行时构建完成: units=A/B, FK ok, cup_r=%.6f, "
             "inter-arm obstacles=%s",
             arms["A"].cup_radius,
             {uid: arms[uid].startup["other_unit"]["other_unit"]
@@ -190,7 +192,7 @@ def _rect_distance_2d(point, rect) -> float:
     return (dx * dx + dy * dy) ** 0.5
 
 
-def _arm_conveyor_aliases(scene: Stage4Scene, unit_id: str) -> list[str]:
+def _arm_conveyor_aliases(scene: FlowScene, unit_id: str) -> list[str]:
     """本臂工作区需要纳入的物流线: 本岛线与包络附近的线.
 
     四条线全部纳入会让每次碰撞查询对 200 个 pad 求交; 这里只保留与
@@ -211,7 +213,7 @@ def _arm_conveyor_aliases(scene: Stage4Scene, unit_id: str) -> list[str]:
     return aliases
 
 
-def _unit_obstacles(sim, scene: Stage4Scene, unit_id: str,
+def _unit_obstacles(sim, scene: FlowScene, unit_id: str,
                     discovery: DiscoveryCache) -> tuple[list[int], dict]:
     """其余 4 台真实臂的可见连杆、吸盘 Body 与岛体 (作为本臂障碍)."""
     handles: list[int] = []
@@ -233,8 +235,8 @@ def _unit_obstacles(sim, scene: Stage4Scene, unit_id: str,
     return handles, {"other_units": others, "query_properties": query}
 
 
-def build_v1_runtime(sim, scene: Stage4Scene, ik_by_unit: dict,
-                     logger=None, unit_ids=None) -> Stage4Runtime:
+def build_v1_runtime(sim, scene: FlowScene, ik_by_unit: dict,
+                     logger=None, unit_ids=None) -> FlowRuntime:
     """构建指定工位的影子臂/碰撞集合/规划器/锁存; 仿真必须处于停止态.
 
     ``unit_ids=None`` 构建全部 A–E; 订单运行可传入候选工位子集。
@@ -242,16 +244,16 @@ def build_v1_runtime(sim, scene: Stage4Scene, ik_by_unit: dict,
     try:
         state = int(sim.getSimulationState())
     except Exception as exc:
-        raise RuntimeBuildError(f"无法读取仿真状态: {exc}") from exc
+        raise FlowRuntimeBuildError(f"无法读取仿真状态: {exc}") from exc
     if state != int(sim.simulation_stopped):
-        raise RuntimeBuildError(
+        raise FlowRuntimeBuildError(
             f"阶段四运行时必须在仿真停止态构建 (state={state})")
 
     unit_ids = normalize_unit_ids(unit_ids)
     station_aliases = tuple(
         unit.aliases["station"] for unit in scene.units.values()
         if unit.spec.has_station)
-    arms: dict[str, Stage3ArmRuntime] = {}
+    arms: dict[str, SessionArmRuntime] = {}
     semantics: dict = {}
     discovery = DiscoveryCache()
     for unit_id in unit_ids:
@@ -275,7 +277,7 @@ def build_v1_runtime(sim, scene: Stage4Scene, ik_by_unit: dict,
                 extra_startup={
                     "conveyor_aliases": list(conveyor_aliases),
                 },
-                error_cls=RuntimeBuildError,
+                error_cls=FlowRuntimeBuildError,
                 discovery=discovery,
                 logger=logger)
         except Exception:
@@ -291,7 +293,7 @@ def build_v1_runtime(sim, scene: Stage4Scene, ik_by_unit: dict,
                         len(arm.collisions.specs),
                         len(arm.collisions.geometry.workcell))
 
-    runtime = Stage4Runtime(
+    runtime = FlowRuntime(
         sim=sim, scene=scene, arms=arms, semantics=semantics,
         startup={
             "units": list(unit_ids),
@@ -303,10 +305,19 @@ def build_v1_runtime(sim, scene: Stage4Scene, ik_by_unit: dict,
         },
         query_restore=discovery.query_restore,
         session_prefix=cfg.SESSION_RESOURCE_PREFIX,
-        build_error=RuntimeBuildError)
+        build_error=FlowRuntimeBuildError)
     if logger:
         logger.info(
             "[V1] 运行时构建完成: units=%s, cup_r=%.6f, "
             "adjacency=%s", list(unit_ids), arms[unit_ids[0]].cup_radius,
             cfg.ARM_ADJACENCY_ZONES)
     return runtime
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# FlowRuntime / FlowRuntimeBuildError / StationRuntimeBuildError /
+# build_station_runtime (tracked in the H module naming migration report).
+Stage4Runtime = FlowRuntime
+RuntimeBuildError = FlowRuntimeBuildError
+Stage3RuntimeBuildError = StationRuntimeBuildError
+build_stage3_runtime = build_station_runtime

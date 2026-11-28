@@ -4,12 +4,17 @@
 v1 只交付五岛 `L5_UFLOW` 场景；用户运行模式为 `full_flow`，入口为
 `flexible-factory`。阶段一至阶段四代码已按职责迁移到
 `src/flexible_factory/`，旧 `stage1`–`stage4`、`stage1_1` 和 `reference`
-包已删除，仅保留迁移来源场景包与 v1 报告中的历史记录。
+包已删除，仅保留迁移来源场景包与 v1 报告中的历史记录。当前模块以
+`H-<name>` 标识（`H-cli`、`H-application`、`H-simulation` 等，见
+[工程参考](PROJECT_ENGINEERING_REFERENCE.md) §2.1），Python 导入保持合法
+snake_case 包名；核心类使用 `RunCoordinator`/`OperationTask`/
+`FlowUnitController` 等职责名，旧 `Stage*` 类名只作为兼容别名。
 
 ## 从哪里开始
 
 - 安装、ZMQ 连接、场景包操作与 v1 运行流程：[项目使用指南](docs/wiki/98-ProjectUsage/USAGE.md)
 - CLI 全部命令、参数、默认值和示例：[CLI 参数手册](docs/wiki/98-ProjectUsage/CLI_REFERENCE.md)
+- 声明式场景文件与 `scenario validate/run`：[CLI 参数手册](docs/wiki/98-ProjectUsage/CLI_REFERENCE.md#场景文件) · [使用指南](docs/wiki/98-ProjectUsage/USAGE.md#场景文件scenario)
 - 实施方案、基线、报告与证据：[实施资料索引](docs/implementation/README.md)
 - 场景包清单、保护策略、current 指针和迁移规则：[场景包说明](docs/scene_artifacts/README.md)
 - 工程不变量、模块职责和实测陷阱：[工程参考](PROJECT_ENGINEERING_REFERENCE.md)
@@ -41,6 +46,11 @@ v1 只交付五岛 `L5_UFLOW` 场景；用户运行模式为 `full_flow`，入�
 
 MCP 和自动故障恢复不在当前 v1 能力范围；安全锁存不会自动清除。
 
+声明式场景文件位于 `scenarios/`，用 `scenario validate` 只读预检、
+`scenario run` 复用现有订单 runner；设备增删只支持已登记且已绑定的实例，
+新设备类型/物理绑定由 `H-simulation` 另行实现，详见
+[CLI 参数手册](docs/wiki/98-ProjectUsage/CLI_REFERENCE.md#场景文件)。
+
 ## 入口与结构
 
     src/flexible_factory/
@@ -52,7 +62,8 @@ MCP 和自动故障恢复不在当前 v1 能力范围；安全锁存不会自动
       persistence/   静态目录/知识表/运行记录/版本化订单 ORM、
                      SQLite/Alembic 迁移、导入/发布/仓储
       application/   生命周期、运行用例、多岛协调、目录/知识用例、
-                     订单服务与 worker、自主 planner
+                     订单服务与 worker、自主 planner、运行记录端口与
+                     不可变快照、验收只读投影
       api/           本地订单 HTTP adapter（仅传输层）
       cli.py         唯一 v1 命令入口
     frontend/        独立 React/TypeScript 订单工作台（只消费 /api）

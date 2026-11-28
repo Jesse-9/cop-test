@@ -16,6 +16,7 @@
 | 查场景包版本与保护规则 | [场景包说明](scene_artifacts/README.md) | current 指针、迁移来源、派生及覆盖规则 |
 | 查固定动作路径记录 | [路径库说明](path_library/README.md) | 记录格式、生成/回放命令、失效条件与 B/D 回退限制 |
 | 查工程实现约束 | [工程参考](../PROJECT_ENGINEERING_REFERENCE.md) | 模块职责、工程不变量和实测陷阱 |
+| 查当前代码结构 | [当前项目结构与模块边界](implementation/reference/architecture/project-structure.md) | H 模块、目录结构、API、上下游依赖和场景输入链路 |
 | 维护 wiki 内容 | [知识库规范](CLAUDE.md) | 分类、元数据、来源和内容质量 |
 | 查官方手册原始资料 | `raw/`（本地资料，不纳入版本控制） | 原始来源；整理后的结论放在 `wiki/` |
 

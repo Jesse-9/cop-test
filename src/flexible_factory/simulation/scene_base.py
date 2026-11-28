@@ -127,7 +127,7 @@ def build_validation_context(sim, scene=None) -> ValidationContext:
     ``scene.verify()`` 是只读契约检查, 但可能因句柄缺失等原因抛异常;
     这里捕获为 ``scene_error``, 保持与原先逐处 try/except 一致的报告语义.
 
-    如果场景由 ``adopt_stage4_scene`` 建立, 可复用其停止态 alias 索引,
+    如果场景由 ``adopt_flow_scene`` 建立, 可复用其停止态 alias 索引,
     避免在 ``prepare_start`` 中再次全场景枚举. 运行结束必须清除该缓存。
     """
     objects = None
@@ -423,7 +423,7 @@ def _measure_top_run(sim, belt: int, surface_off_hint: float = 0.0):
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass
-class Stage1Scene:
+class BaseScene:
     sim: object
     layout: Optional[LayoutSpec] = None
     handles: dict[str, int] = field(default_factory=dict)
@@ -1084,10 +1084,10 @@ def _create_agv(sim, mobile_root: int, layout: LayoutSpec) -> dict:
     return {"root": root, "left": left, "right": right, "tray": tray}
 
 
-def _cache_required_handles(sim, scene: "Stage1Scene") -> None:
+def _cache_required_handles(sim, scene: "BaseScene") -> None:
     """构建期一次性缓存运行循环要用的句柄 (CLAUDE.md §3)。
 
-    `Stage1Scene.handle()` 在句柄未缓存时会枚举全场景; 传感器/入口/停止区
+    `BaseScene.handle()` 在句柄未缓存时会枚举全场景; 传感器/入口/停止区
     在每步控制循环里被读取, 必须在启动时缓存。找不到的别名保持缺失,
     由 `verify()` 的契约断言报告。
     """
@@ -1103,7 +1103,7 @@ def _cache_required_handles(sim, scene: "Stage1Scene") -> None:
 
 
 def build_scene(sim, clear: bool = True,
-                layout: Optional[LayoutSpec] = None) -> Stage1Scene:
+                layout: Optional[LayoutSpec] = None) -> BaseScene:
     """构建单工位场景并返回句柄/标定信息。
 
     ``layout`` 默认为当前生产布局 L1_S1; 候选布局必须先通过静态几何
@@ -1122,7 +1122,7 @@ def build_scene(sim, clear: bool = True,
         clear_scene(sim)
 
     roots = _create_hierarchy_roots(sim)
-    scene = Stage1Scene(sim=sim, layout=layout)
+    scene = BaseScene(sim=sim, layout=layout)
     if layout.include_stopper:
         scene.warnings.append(
             f"布局 {layout.name!r} 的 include_stopper 标记为历史证据保留; "
@@ -1198,14 +1198,14 @@ def build_scene(sim, clear: bool = True,
     return scene
 
 
-def adopt_scene(sim, layout: Optional[LayoutSpec] = None) -> Stage1Scene:
-    """把当前已加载的 .ttt 场景重新解析为 Stage1Scene。
+def adopt_scene(sim, layout: Optional[LayoutSpec] = None) -> BaseScene:
+    """把当前已加载的 .ttt 场景重新解析为 BaseScene。
 
     句柄是会话内运行时值: 每次 loadScene 后必须按 alias 重新解析,
     不得复用上一轮的句柄 (步骤 1.2 §6.7)。本函数只读查询, 不修改场景。
     """
     layout = default_layout() if layout is None else layout
-    scene = Stage1Scene(sim=sim, layout=layout)
+    scene = BaseScene(sim=sim, layout=layout)
     index = alias_index(sim)
 
     for name in cfg.ALIASES["roots"]:
@@ -1289,3 +1289,8 @@ def adopt_scene(sim, layout: Optional[LayoutSpec] = None) -> Stage1Scene:
     scene.agv_left_wheel = left
     scene.agv_right_wheel = right
     return scene
+
+
+# Temporary compatibility alias; remove after all callers migrate to
+# BaseScene (tracked in the H module naming migration report).
+Stage1Scene = BaseScene

@@ -23,18 +23,19 @@ from typing import Optional
 from . import config_base as base
 from . import physics as phys
 from .conveyor import (configure_conveyor_model)
-from .scene_base import (SceneBuildError, Stage1Scene, _chain_joints,
+from .scene_base import (SceneBuildError, BaseScene, _chain_joints,
                           _create_box, _create_cylinder_sensor,
                           _end_link_max_z, _find_scripts, _load_model,
                           _measure_top_run, _model_bbox, _quat_equivalent,
                           _shape_size, _world_axis, _dot, alias_index,
                           alias_index_from, alias_of, all_objects,
                           resolve_alias, subtree)
-from .scene_dual import (Stage3Scene, Stage3Unit, _create_dummy,
+from .scene_dual import (StationScene, StationUnit, _create_dummy,
                           _create_unit_robot, _verify_unit)
 
 from . import config as cfg
-from .layout import (Stage4Layout, UnitSpec4, UnitView4, default_layout,
+from ..modules import module_metadata
+from .layout import (FlowLayout, FlowUnitSpec, FlowUnitView, default_layout,
                      layout_from_dict, line_specs, quat_from_yaw,
                      yaw_from_quat)
 
@@ -42,8 +43,8 @@ LINE_ALIASES = {line_id: spec.as_dict() for line_id, spec in
                 line_specs().items()}
 
 
-class Stage4SceneError(SceneBuildError):
-    code = "STAGE4_SCENE"
+class FlowSceneError(SceneBuildError):
+    code = "FLOW_SCENE"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -51,11 +52,11 @@ class Stage4SceneError(SceneBuildError):
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass
-class Stage4Unit:
+class FlowUnit:
     unit_id: str
     index: int
-    spec: UnitSpec4
-    layout: UnitView4
+    spec: FlowUnitSpec
+    layout: FlowUnitView
     island: int
     robot_root: int
     robot_connection: int
@@ -131,26 +132,35 @@ class Stage4Unit:
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass
-class Stage4Scene(Stage3Scene):
-    stage4_layout: Optional[Stage4Layout] = None
-    units: dict[str, Stage4Unit] = field(default_factory=dict)
+class FlowScene(StationScene):
+    flow_layout: Optional[FlowLayout] = None
+    units: dict[str, FlowUnit] = field(default_factory=dict)
     line_meta: dict[str, dict] = field(default_factory=dict)
     scene_profile: str = "full_flow"
 
+    @property
+    def stage4_layout(self) -> Optional[FlowLayout]:
+        """旧字段读取兼容; 新代码使用 ``flow_layout``."""
+        return self.flow_layout
+
+    @stage4_layout.setter
+    def stage4_layout(self, value: Optional[FlowLayout]) -> None:
+        self.flow_layout = value
+
     # ── 访问 ────────────────────────────────────────────────
 
-    def unit(self, unit_id: str) -> Stage4Unit:
+    def unit(self, unit_id: str) -> FlowUnit:
         try:
             return self.units[str(unit_id)]
         except KeyError as exc:
-            raise Stage4SceneError(
+            raise FlowSceneError(
                 f"未知工位 {unit_id!r}; 可用 {sorted(self.units)}") from exc
 
     def line(self, line_id: str) -> dict:
         try:
             return self.line_meta[str(line_id)]
         except KeyError as exc:
-            raise Stage4SceneError(f"未知物流线: {line_id!r}") from exc
+            raise FlowSceneError(f"未知物流线: {line_id!r}") from exc
 
     @property
     def unit_ids(self) -> tuple[str, ...]:
@@ -160,10 +170,12 @@ class Stage4Scene(Stage3Scene):
     def builder_info(self) -> dict:
         return {
             "module": "flexible_factory.simulation.scene",
-            "version": cfg.STAGE4_SCENE_BUILDER_VERSION,
+            **module_metadata("h-simulation", include_legacy=True),
+            "version": cfg.FLOW_SCENE_BUILDER_VERSION,
             "clear_scene": False,
             "loads_parent_artifact": True,
             "parent_phase": cfg.PARENT_PHASE,
+            "parent_module_id": "h-station",
             "builds_units": list(cfg.UNIT_IDS),
             "builds_lines": list(cfg.LINE_IDS),
         }
@@ -227,9 +239,9 @@ class Stage4Scene(Stage3Scene):
 
     def verify(self) -> dict:
         checks: list[dict] = self.build_report.get("checks", [])
-        layout = self.stage4_layout
+        layout = self.flow_layout
         if layout is None:
-            raise Stage4SceneError("Stage4Scene 缺少 stage4_layout")
+            raise FlowSceneError("FlowScene 缺少 flow_layout")
 
         def check(name: str, ok: bool, detail: str = "") -> bool:
             checks.append({"name": name, "ok": bool(ok), "detail": detail})
@@ -237,64 +249,64 @@ class Stage4Scene(Stage3Scene):
 
         from .layout import validate_layout
         layout_report = validate_layout(layout)
-        check("stage4_layout_static_validation", layout_report["ok"],
+        check("flow_layout_static_validation", layout_report["ok"],
               f"layout={layout.name} "
               f"({sum(1 for c in layout_report['checks'] if c['ok'])}"
               f"/{len(layout_report['checks'])} checks)")
-        check("stage4_layout_name", layout.name == cfg.STAGE4_LAYOUT_NAME,
+        check("flow_layout_name", layout.name == cfg.FLOW_LAYOUT_NAME,
               f"name={layout.name!r}")
 
         index = alias_index(self.sim)
         for alias in cfg.REQUIRED_ALIASES:
             hits = index.get(alias, [])
-            check(f"stage4_alias_unique:{alias}", len(hits) == 1,
+            check(f"flow_alias_unique:{alias}", len(hits) == 1,
                   f"{len(hits)} 个匹配")
 
-        # 五套单元契约 (沿用阶段三的关节/TCP/安装/可达检查)
+        # 五套单元契约 (沿用双站层的关节/TCP/安装/可达检查)
         for unit_id in cfg.UNIT_IDS:
             try:
                 unit = self.unit(unit_id)
-            except Stage4SceneError as exc:
-                check(f"stage4_unit_present:{unit_id}", False, str(exc))
+            except FlowSceneError as exc:
+                check(f"flow_unit_present:{unit_id}", False, str(exc))
                 continue
             for row in _verify_unit(self.sim, unit, unit.spec):
-                check(f"stage4_{unit_id}:{row['name']}", row["ok"],
+                check(f"flow_{unit_id}:{row['name']}", row["ok"],
                       row["detail"])
 
         # 物流线: 长度/有效行程/传感器/驱动配置
         for line_id in cfg.LINE_IDS:
             try:
                 meta = self.line(line_id)
-            except Stage4SceneError as exc:
-                check(f"stage4_line_present:{line_id}", False, str(exc))
+            except FlowSceneError as exc:
+                check(f"flow_line_present:{line_id}", False, str(exc))
                 continue
             spec = layout.lines[line_id]
             actual = meta.get("actual_length")
-            check(f"stage4_line_length:{line_id}",
+            check(f"flow_line_length:{line_id}",
                   actual is not None
                   and abs(actual - spec.design_length) <= 0.01,
                   f"design={spec.design_length:.4f} actual={actual}")
-            check(f"stage4_line_surface:{line_id}",
+            check(f"flow_line_surface:{line_id}",
                   abs(float(meta.get("surface_z", -999))
                       - base.CONVEYOR_SURFACE_Z) <= 0.005,
                   f"surface_z={meta.get('surface_z')}")
-            check(f"stage4_line_script:{line_id}",
+            check(f"flow_line_script:{line_id}",
                   int(meta.get("script_handle", -1)) >= 0,
                   f"script={meta.get('script_handle')}")
-            check(f"stage4_line_accel:{line_id}",
+            check(f"flow_line_accel:{line_id}",
                   meta.get("config_accel") is not None
                   and abs(float(meta["config_accel"])
                           - cfg.LINE_ACCEL) < 1e-6,
                   f"accel={meta.get('config_accel')}")
-            check(f"stage4_line_start_stopped:{line_id}",
+            check(f"flow_line_start_stopped:{line_id}",
                   meta.get("config_target_vel") is not None
                   and abs(float(meta["config_target_vel"])) < 1e-6,
                   f"targetVel={meta.get('config_target_vel')} "
-                  f"(阶段四线必须启动即停止)")
-            check(f"stage4_line_entry:{line_id}",
+                  f"(UFLOW 物流线必须启动即停止)")
+            check(f"flow_line_entry:{line_id}",
                   math.dist(meta["entry_world"], spec.entry) <= 0.01,
                   f"actual={meta['entry_world']} plan={spec.entry}")
-            check(f"stage4_line_stop:{line_id}",
+            check(f"flow_line_stop:{line_id}",
                   math.dist(meta["stop_world"], spec.stop) <= 0.01,
                   f"actual={meta['stop_world']} plan={spec.stop}")
 
@@ -306,12 +318,12 @@ class Stage4Scene(Stage3Scene):
                     unit.dock_sensor, self.sim.handle_world))
                 expected = [unit.spec.dock[0], unit.spec.dock[1],
                             base.AGV_DOCK_SENSOR_Z]
-                check(f"stage4_dock_sensor:{unit_id}",
+                check(f"flow_dock_sensor:{unit_id}",
                       all(abs(pos[i] - expected[i]) <= 0.002
                           for i in range(3)),
                       f"pos={[round(v, 4) for v in pos]}")
             except Exception as exc:
-                check(f"stage4_dock_sensor:{unit_id}", False, str(exc))
+                check(f"flow_dock_sensor:{unit_id}", False, str(exc))
 
         # 固定交接 dummy/传感器
         try:
@@ -321,12 +333,12 @@ class Stage4Scene(Stage3Scene):
             expected = [cfg.HANDOFF_AC["position"][0],
                         cfg.HANDOFF_AC["position"][1],
                         base.STATION_TOP_Z + base.MATERIAL_HALF_HEIGHT]
-            check("stage4_handoff_target",
+            check("flow_handoff_target",
                   all(abs(pos[i] - expected[i]) <= 0.005
                       for i in range(3)),
                   f"pos={[round(v, 4) for v in pos]}")
         except Exception as exc:
-            check("stage4_handoff_target", False, str(exc))
+            check("flow_handoff_target", False, str(exc))
 
         # E 缓冲/输出 dummy
         for key, spec in cfg.E_BUFFERS.items():
@@ -336,12 +348,12 @@ class Stage4Scene(Stage3Scene):
                                                       self.sim.handle_world))
                 expected = [spec["position"][0], spec["position"][1],
                             base.ISLAND_TOP_Z + base.MATERIAL_HALF_HEIGHT]
-                check(f"stage4_buffer_target:{key}",
+                check(f"flow_buffer_target:{key}",
                       all(abs(pos[i] - expected[i]) <= 0.005
                           for i in range(3)),
                       f"pos={[round(v, 4) for v in pos]}")
             except Exception as exc:
-                check(f"stage4_buffer_target:{key}", False, str(exc))
+                check(f"flow_buffer_target:{key}", False, str(exc))
         try:
             output = self.handle(cfg.E_OUTPUT["alias"])
             pos = list(self.sim.getObjectPosition(output,
@@ -349,19 +361,19 @@ class Stage4Scene(Stage3Scene):
             expected = [cfg.E_OUTPUT["position"][0],
                         cfg.E_OUTPUT["position"][1],
                         cfg.E_OUTPUT["material_z"]]
-            check("stage4_e_output_target",
+            check("flow_e_output_target",
                   all(abs(pos[i] - expected[i]) <= 0.005
                       for i in range(3)),
                   f"pos={[round(v, 4) for v in pos]}")
         except Exception as exc:
-            check("stage4_e_output_target", False, str(exc))
+            check("flow_e_output_target", False, str(exc))
         try:
             table = self.handle(cfg.E_OUTPUT_TABLE["alias"])
             size = _shape_size(self.sim, table)
             pos = list(self.sim.getObjectPosition(table,
                                                   self.sim.handle_world))
             expected_size = list(cfg.E_OUTPUT_TABLE["size"])
-            check("stage4_e_output_table",
+            check("flow_e_output_table",
                   size is not None
                   and all(abs(size[i] - expected_size[i]) <= 0.002
                           for i in range(3))
@@ -370,7 +382,7 @@ class Stage4Scene(Stage3Scene):
                   and abs(pos[2] - expected_size[2] / 2.0) <= 0.002,
                   f"size={size} pos={[round(v, 4) for v in pos]}")
         except Exception as exc:
-            check("stage4_e_output_table", False, str(exc))
+            check("flow_e_output_table", False, str(exc))
 
         # 来源 dummy
         for key, spec in cfg.SOURCE_ITEMS.items():
@@ -379,10 +391,10 @@ class Stage4Scene(Stage3Scene):
                      else base.ALIASES["conveyor_entry"])
             try:
                 handle = self.handle(alias)
-                check(f"stage4_source:{key}", handle >= 0,
+                check(f"flow_source:{key}", handle >= 0,
                       f"alias={alias} handle={handle}")
             except Exception as exc:
-                check(f"stage4_source:{key}", False, str(exc))
+                check(f"flow_source:{key}", False, str(exc))
 
         # AGV 初始位姿
         try:
@@ -394,28 +406,28 @@ class Stage4Scene(Stage3Scene):
                       and abs(pose[1] - expected_xy[1]) <= 0.02)
             yaw_ok = abs((yaw - layout.agv_initial_yaw + math.pi)
                          % (2.0 * math.pi) - math.pi) <= 0.02
-            check("stage4_agv_initial_pose", pos_ok and yaw_ok,
+            check("flow_agv_initial_pose", pos_ok and yaw_ok,
                   f"pos=({pose[0]:.4f},{pose[1]:.4f}) yaw={yaw:.4f}")
         except Exception as exc:
-            check("stage4_agv_initial_pose", False, str(exc))
+            check("flow_agv_initial_pose", False, str(exc))
 
         # 会话资源不得存在
         shadow = sorted({alias_of(self.sim, h) for h in all_objects(self.sim)
                          if (alias_of(self.sim, h) or "").startswith(
                              cfg.SESSION_RESOURCE_PREFIX)})
-        check("stage4_no_session_resources", not shadow, f"found={shadow}")
+        check("flow_no_session_resources", not shadow, f"found={shadow}")
 
-        # 地面/共享对象尺寸未变 (阶段四不改地面)
+        # 地面/共享对象尺寸未变 (UFLOW 不改地面)
         try:
             floor = self.handle(base.ALIASES["floor"])
             size = _shape_size(self.sim, floor)
-            check("stage4_floor_unchanged",
+            check("flow_floor_unchanged",
                   size is not None
                   and all(abs(size[i] - base.FLOOR_SIZE[i]) <= 0.002
                           for i in range(3)),
                   f"size={size}")
         except Exception as exc:
-            check("stage4_floor_unchanged", False, str(exc))
+            check("flow_floor_unchanged", False, str(exc))
 
         # assembly_mvp 扩展: 只在 profile 标记存在时校验, v1 工件不受影响.
         from .assembly_mvp_scene import PROFILE as MVP_PROFILE
@@ -430,7 +442,7 @@ class Stage4Scene(Stage3Scene):
                 "checks": extension_checks,
             }
 
-        self.build_report["stage4"] = {
+        self.build_report["flow"] = {
             "layout": layout.as_dict(),
             "layout_report": layout_report,
             "units": {unit_id: unit.as_dict()
@@ -468,10 +480,10 @@ def _create_line(sim, parent: int, line) -> dict:
                        strip_scripts=False)
     bbox = _model_bbox(sim, belt)
     if bbox is None:
-        raise Stage4SceneError(f"无法读取 {line.conveyor} native 包围盒")
+        raise FlowSceneError(f"无法读取 {line.conveyor} native 包围盒")
     native_len = bbox[3] - bbox[0]
     if native_len <= 1e-6:
-        raise Stage4SceneError(f"{line.conveyor} native 长度异常")
+        raise FlowSceneError(f"{line.conveyor} native 长度异常")
     scale = line.design_length / native_len
     if abs(scale - 1.0) > 1e-6:
         sim.scaleObjects([belt], scale, True)
@@ -522,7 +534,7 @@ def _create_line(sim, parent: int, line) -> dict:
     model_cfg = configure_conveyor_model(
         sim, belt, cfg.LINE_ACCEL, 0.0)
     if model_cfg is None:
-        raise Stage4SceneError(
+        raise FlowSceneError(
             f"无法写入 {line.conveyor} customData.__config__")
     scripts = _find_scripts(sim, belt)
     return {
@@ -592,8 +604,8 @@ def _adopt_line_meta(sim, line) -> dict:
 # 构建
 # ═══════════════════════════════════════════════════════════════
 
-def _stage4_aliases() -> set[str]:
-    """只包含**阶段四新增**对象别名 (不含 A/B 既有对象)."""
+def _flow_aliases() -> set[str]:
+    """只包含**UFLOW 新增**对象别名 (不含 A/B 既有对象)."""
     aliases: set[str] = set()
     for unit_id in ("C", "D", "E"):
         aliases.update(cfg.UNIT_ALIASES[unit_id].values())
@@ -616,8 +628,8 @@ def _stage4_aliases() -> set[str]:
     return aliases
 
 
-def _remove_stage4_objects(sim) -> None:
-    aliases = _stage4_aliases()
+def _remove_flow_objects(sim) -> None:
+    aliases = _flow_aliases()
     for _ in range(3):
         pending = [h for h in all_objects(sim)
                    if alias_of(sim, h) in aliases]
@@ -633,8 +645,8 @@ def _remove_stage4_objects(sim) -> None:
                     pass
 
 
-def _resolve_unit4(sim, spec: UnitSpec4, layout: Stage4Layout,
-                   index: Optional[dict] = None) -> Stage4Unit:
+def _resolve_flow_unit(sim, spec: FlowUnitSpec, layout: FlowLayout,
+                   index: Optional[dict] = None) -> FlowUnit:
     aliases = spec.aliases
     index = index or alias_index(sim)
 
@@ -649,10 +661,10 @@ def _resolve_unit4(sim, spec: UnitSpec4, layout: Stage4Layout,
             if sim.getObjectType(handle) == sim.object_forcesensor_type:
                 break
     if connection < 0:
-        raise Stage4SceneError(f"{aliases['robot']} 找不到 connection 末端")
+        raise FlowSceneError(f"{aliases['robot']} 找不到 connection 末端")
     joints = _chain_joints(sim, arm, connection)
     if len(joints) != 6:
-        raise Stage4SceneError(
+        raise FlowSceneError(
             f"{aliases['robot']} 关节数不是 6: {len(joints)}")
 
     pad = find(aliases["suction"])
@@ -679,7 +691,7 @@ def _resolve_unit4(sim, spec: UnitSpec4, layout: Stage4Layout,
             "buffer_e_d": find(cfg.E_BUFFERS["buffer_e_d"]["alias"]),
             "e_output": find(cfg.E_OUTPUT["alias"]),
         })
-    return Stage4Unit(
+    return FlowUnit(
         unit_id=spec.unit_id, index=spec.index, spec=spec,
         layout=layout.view(spec.unit_id),
         island=find(aliases["island"]), robot_root=arm,
@@ -744,7 +756,7 @@ def _create_dock_sensors(sim, mobile_root: int) -> None:
             radius=base.AGV_DOCK_SENSOR_RADIUS)
 
 
-def _create_output_targets(sim, island_root: int, layout: Stage4Layout
+def _create_output_targets(sim, island_root: int, layout: FlowLayout
                            ) -> None:
     _create_dummy(sim, "PlaceTarget_Conveyor_C_to_E",
                   layout.lines["line_ce"].place_material_pose, island_root)
@@ -752,8 +764,8 @@ def _create_output_targets(sim, island_root: int, layout: Stage4Layout
                   layout.unit("D").agv_material_pose, island_root)
 
 
-def build_stage4_scene(sim, base_scene: Stage3Scene,
-                       layout: Optional[Stage4Layout] = None) -> Stage4Scene:
+def build_flow_scene(sim, base_scene: StationScene,
+                       layout: Optional[FlowLayout] = None) -> FlowScene:
     """在已加载的 stage3 场景上增加 C/D/E 与三条物流线.
 
     调用前必须由生命周期加载 stage3 工件并处于停止态. 本函数不重建 A/B
@@ -764,27 +776,27 @@ def build_stage4_scene(sim, base_scene: Stage3Scene,
     report = validate_layout(layout)
     if not report["ok"]:
         failed = [c for c in report["checks"] if not c["ok"]]
-        raise Stage4SceneError(
+        raise FlowSceneError(
             f"布局 {layout.name!r} 静态校验失败: " + "; ".join(
                 f"{c['check']}({c['detail']})" for c in failed))
     try:
         state = int(sim.getSimulationState())
     except Exception as exc:
-        raise Stage4SceneError(f"无法读取仿真状态: {exc}") from exc
+        raise FlowSceneError(f"无法读取仿真状态: {exc}") from exc
     if state != int(sim.simulation_stopped):
-        raise Stage4SceneError(f"构建阶段四场景必须处于停止态 (state={state})")
+        raise FlowSceneError(f"构建 UFLOW 场景必须处于停止态 (state={state})")
 
     index = alias_index(sim)
-    existing = sorted(alias for alias in _stage4_aliases() if alias in index)
+    existing = sorted(alias for alias in _flow_aliases() if alias in index)
     if existing:
-        raise Stage4SceneError(f"场景已包含阶段四对象: {existing}")
+        raise FlowSceneError(f"场景已包含 UFLOW 对象: {existing}")
 
     island_root = base_scene.handle(base.ALIASES["roots"][2])
     mobile_root = base_scene.handle(base.ALIASES["roots"][3])
     conveyor_root = base_scene.handle(base.ALIASES["roots"][1])
     warehouse_root = base_scene.handle(base.ALIASES["roots"][0])
     if min(island_root, mobile_root, conveyor_root, warehouse_root) < 0:
-        raise Stage4SceneError("父场景缺少 Warehouse/Conveyor/Island/Mobile 根")
+        raise FlowSceneError("父场景缺少 Warehouse/Conveyor/Island/Mobile 根")
 
     try:
         _create_box(sim, cfg.ALIASES["warehouse_s2"],
@@ -795,13 +807,13 @@ def build_stage4_scene(sim, base_scene: Stage3Scene,
 
         line_meta = {}
         line_meta["line_s1a"] = _adopt_line_meta(sim, layout.lines["line_s1a"])
-        # 阶段四所有物流线必须在 simulation start 时保持停止: 来源物料在
+        # UFLOW 所有物流线必须在 simulation start 时保持停止: 来源物料在
         # 单元任务启动前不得自行走完行程. 已在 stage1/3 中冻结的 accel
         # 保持不变, 仅把初始目标速度改为 0.
         belt_a = resolve_alias(sim, layout.lines["line_s1a"].conveyor)
         cfg_a = configure_conveyor_model(sim, belt_a, cfg.LINE_ACCEL, 0.0)
         if cfg_a is None:
-            raise Stage4SceneError("无法重置 S1→A 传送带启动速度")
+            raise FlowSceneError("无法重置 S1→A 传送带启动速度")
         line_meta["line_s1a"]["config_accel"] = cfg_a.get("accel")
         line_meta["line_s1a"]["config_target_vel"] = cfg_a.get("targetVel")
         for line_id in ("line_s1b", "line_s2d", "line_ce"):
@@ -825,14 +837,14 @@ def build_stage4_scene(sim, base_scene: Stage3Scene,
         _create_e_targets(sim, island_root)
         _create_dock_sensors(sim, mobile_root)
     except Exception:
-        _remove_stage4_objects(sim)
+        _remove_flow_objects(sim)
         raise
 
-    scene = Stage4Scene(sim=sim, layout=layout, stage4_layout=layout)
+    scene = FlowScene(sim=sim, layout=layout, flow_layout=layout)
     _inherit_base_scene(scene, base_scene)
     new_index = alias_index(sim)
     scene.units = {
-        unit_id: _resolve_unit4(sim, layout.unit(unit_id), layout, new_index)
+        unit_id: _resolve_flow_unit(sim, layout.unit(unit_id), layout, new_index)
         for unit_id in cfg.UNIT_IDS
     }
     scene.line_meta = {
@@ -855,14 +867,14 @@ def build_stage4_scene(sim, base_scene: Stage3Scene,
     result = scene.verify()
     if not result["ok"]:
         failed = [item for item in result["checks"] if not item["ok"]]
-        _remove_stage4_objects(sim)
-        raise Stage4SceneError(
-            "阶段四场景契约校验失败: " + "; ".join(
+        _remove_flow_objects(sim)
+        raise FlowSceneError(
+            "UFLOW 场景契约校验失败: " + "; ".join(
                 f"{item['name']}({item['detail']})" for item in failed))
     return scene
 
 
-def _ik_target_pose(layout: Stage4Layout, unit_id: str) -> list[float]:
+def _ik_target_pose(layout: FlowLayout, unit_id: str) -> list[float]:
     if unit_id == "C":
         pose = layout.lines["line_ce"].place_material_pose
     elif unit_id == "D":
@@ -875,8 +887,8 @@ def _ik_target_pose(layout: Stage4Layout, unit_id: str) -> list[float]:
             *base.TOOL_TARGET_QUATERNION]
 
 
-def _inherit_base_scene(scene: Stage4Scene,
-                        base_scene: Stage3Scene) -> None:
+def _inherit_base_scene(scene: FlowScene,
+                        base_scene: StationScene) -> None:
     """复制 A/B/传送带/AGV 的运行时字段 (句柄在当前会话有效)."""
     scene.handles.update(dict(base_scene.handles))
     scene.robot_root = base_scene.robot_root
@@ -898,11 +910,11 @@ def _inherit_base_scene(scene: Stage4Scene,
 # 从已加载工件重新解析
 # ═══════════════════════════════════════════════════════════════
 
-def adopt_stage4_scene(sim, layout: Optional[Stage4Layout] = None
-                       ) -> Stage4Scene:
-    """把当前已加载的 stage4 .ttt 重新解析为 Stage4Scene (只读)."""
+def adopt_flow_scene(sim, layout: Optional[FlowLayout] = None
+                       ) -> FlowScene:
+    """把当前已加载的 stage4 .ttt 重新解析为 FlowScene (只读)."""
     layout = default_layout() if layout is None else layout
-    scene = Stage4Scene(sim=sim, layout=layout, stage4_layout=layout)
+    scene = FlowScene(sim=sim, layout=layout, flow_layout=layout)
     objects = tuple(all_objects(sim))
     index = alias_index_from(sim, objects)
     scene._validation_objects = objects
@@ -920,7 +932,7 @@ def adopt_stage4_scene(sim, layout: Optional[Stage4Layout] = None
         scene.handles[alias] = resolve_alias(sim, alias, index=index)
 
     scene.units = {
-        unit_id: _resolve_unit4(sim, layout.unit(unit_id), layout, index)
+        unit_id: _resolve_flow_unit(sim, layout.unit(unit_id), layout, index)
         for unit_id in cfg.UNIT_IDS
     }
     unit_a = scene.units["A"]
@@ -940,7 +952,7 @@ def adopt_stage4_scene(sim, layout: Optional[Stage4Layout] = None
     left = agv_joints.get("leftMotor", -1)
     right = agv_joints.get("rightMotor", -1)
     if left < 0 or right < 0:
-        raise Stage4SceneError("pioneer p3dx 找不到 leftMotor/rightMotor")
+        raise FlowSceneError("pioneer p3dx 找不到 leftMotor/rightMotor")
     scene.agv_root = agv
     scene.agv_left_wheel = left
     scene.agv_right_wheel = right
@@ -957,3 +969,13 @@ def adopt_stage4_scene(sim, layout: Optional[Stage4Layout] = None
     scene.scene_profile = MVP_PROFILE if info is not None else \
         FULL_FLOW_PROFILE
     return scene
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# FlowScene / FlowUnit / FlowSceneError / build_flow_scene / adopt_flow_scene
+# (tracked in the H module naming migration report).
+Stage4Scene = FlowScene
+Stage4Unit = FlowUnit
+Stage4SceneError = FlowSceneError
+build_stage4_scene = build_flow_scene
+adopt_stage4_scene = adopt_flow_scene

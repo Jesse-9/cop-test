@@ -84,5 +84,45 @@ def test_persistence_does_not_import_simulation_or_application():
     assert out == "", f"persistence imported outer layer: {out}"
 
 
+def test_application_ports_do_not_import_outer_layers():
+    out = _run(
+        "import flexible_factory.application.ports; import sys; "
+        "banned=sorted(m for m in sys.modules "
+        "if m.startswith('flexible_factory.persistence') "
+        "or m.startswith('flexible_factory.simulation') "
+        "or m.split('.')[0] in {'sqlalchemy', 'alembic', 'sqlite3'}); "
+        "print(','.join(banned))")
+    assert out == "", f"ports imported outer layer: {out}"
+
+
+def test_run_snapshot_mapper_does_not_import_persistence_or_simulation():
+    out = _run(
+        "import flexible_factory.application.run_snapshot; import sys; "
+        "banned=sorted(m for m in sys.modules "
+        "if m.startswith('flexible_factory.persistence') "
+        "or m.startswith('flexible_factory.simulation')); "
+        "print(','.join(banned))")
+    assert out == "", f"run snapshot mapper imported outer layer: {out}"
+
+
+def test_api_server_import_does_not_load_simulation_or_coordinator():
+    out = _run(
+        "import flexible_factory.api.server; import sys; "
+        "banned=sorted(m for m in sys.modules "
+        "if m.startswith('flexible_factory.simulation') "
+        "or m == 'flexible_factory.application.coordinator'); "
+        "print(','.join(banned))")
+    assert out == "", f"api imported simulation runtime at module load: {out}"
+
+
+def test_order_service_import_does_not_load_simulation():
+    out = _run(
+        "import flexible_factory.application.orders; import sys; "
+        "banned=sorted(m for m in sys.modules "
+        "if m.startswith('flexible_factory.simulation')); "
+        "print(','.join(banned))")
+    assert out == "", f"order use case imported simulation at module load: {out}"
+
+
 def test_mcp_registration_is_removed_for_v1():
     assert not (ROOT / ".mcp.json").exists(), "v1 已移除旧 factory-sim MCP 注册"

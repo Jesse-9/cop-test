@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import spec
+from ..modules import H_MODULE_IDS, module_metadata
 from ..application.orders import OrderService
 from ..domain.order_variants import (OrderVariantError,
                                      OrderVariantNotFoundError)
@@ -266,8 +267,8 @@ class OrderApiHandler(BaseHTTPRequestHandler):
         except Exception:      # 阶段 3 部署可独立于阶段 4 planner 模块
             PLANNER_POLICY_VERSION = ""
         try:
-            from ..simulation.transport_fleet import (FLEET_MODES,
-                                                      FLEET_POLICY_VERSION)
+            from ..domain.fleet_policy import (FLEET_MODES,
+                                               FLEET_POLICY_VERSION)
         except Exception:
             FLEET_MODES = ("single", "dual")
             FLEET_POLICY_VERSION = ""
@@ -295,6 +296,8 @@ class OrderApiHandler(BaseHTTPRequestHandler):
             profile_source = f"error: {type(exc).__name__}"
         return {
             "service": "order",
+            "module": module_metadata("h-api", include_legacy=True),
+            "module_ids": list(H_MODULE_IDS),
             "contract_version": ORDER_CONTRACT_VERSION,
             "planner_policy_version": PLANNER_POLICY_VERSION,
             "catalog_version": self.service.catalog.version,

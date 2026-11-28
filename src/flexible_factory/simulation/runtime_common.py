@@ -2,13 +2,13 @@
 
 本模块不按工位或场景类型枚举实例, 只提供:
   - 单臂视图/运行时容器 (:class:`UnitSceneView`,
-    :class:`Stage3ArmRuntime`, :class:`Stage3Runtime`);
+    :class:`SessionArmRuntime`, :class:`SessionRuntime`);
   - 共享的查询属性与杯口半径辅助函数;
   - 单臂构建函数 :func:`build_arm_runtime`.
 
-场景级差异仍由调用方决定: Stage3 只把另一台真实臂作为本臂障碍, v1 把
+场景级差异仍由调用方决定: 双站层只把另一台真实臂作为本臂障碍, v1 把
 其余四台真实臂与包络附近的物流线纳入工作区. 两个公开入口
-``build_stage3_runtime`` / ``build_v1_runtime`` 保留各自的障碍策略.
+``build_station_runtime`` / ``build_v1_runtime`` 保留各自的障碍策略.
 """
 
 from __future__ import annotations
@@ -18,20 +18,21 @@ from typing import TYPE_CHECKING, Optional
 
 from . import config_base as base
 from . import config_motion as s2cfg
-from .config_dual import (SESSION_RESOURCE_PREFIX, STAGE3_CONTRACT_VERSION,
-                          STAGE3_CONTROLLER_ID)
+from .config_dual import (SESSION_RESOURCE_PREFIX, STATION_CONTRACT_VERSION,
+                          STATION_CONTROLLER_ID)
 from .motion.collisions import (CollisionRuntime, discover_conveyor_parts,
                                 discover_pad_body, discover_ur5_links)
 from .motion.path_planning import ConfigurationChecker, LocalPlanner
-from .motion.safety import Stage2Safety
+from .motion.safety import MotionSafety
 from .motion.shadow import ShadowProbe, build_shadow_arm
 from .scene_base import alias_of, all_objects
+from ..modules import module_metadata
 
 if TYPE_CHECKING:  # pragma: no cover - 仅用于类型检查
     import logging
 
     from .layout_dual import UnitLayoutView
-    from .scene_dual import Stage3Scene, Stage3Unit
+    from .scene_dual import StationScene, StationUnit
 
 
 @dataclass
@@ -39,8 +40,8 @@ class UnitSceneView:
     """单工位视图: 只暴露该臂的句柄与目标, 不共享可变任务状态."""
 
     unit_id: str
-    scene: "Stage3Scene"
-    unit: "Stage3Unit"
+    scene: "StationScene"
+    unit: "StationUnit"
     root_alias: str = base.ALIASES["roots"][2]
 
     @property
@@ -155,7 +156,7 @@ class DiscoveryCache:
 
 
 @dataclass
-class Stage3ArmRuntime:
+class SessionArmRuntime:
     unit_id: str
     view: UnitSceneView
     shadow: object
@@ -163,7 +164,7 @@ class Stage3ArmRuntime:
     collisions: CollisionRuntime
     checker: ConfigurationChecker
     planner: LocalPlanner
-    safety: Stage2Safety
+    safety: MotionSafety
     cup_radius: float = s2cfg.CUP_RADIUS_DESIGN
     startup: dict = field(default_factory=dict)
     part_handles: set = field(default_factory=set)
@@ -209,8 +210,9 @@ class Stage3ArmRuntime:
 
     def as_dict(self) -> dict:
         return {
+            "module": module_metadata("h-simulation", include_legacy=True),
             "unit_id": self.unit_id,
-            "controller_id": STAGE3_CONTROLLER_ID,
+            "controller_id": STATION_CONTROLLER_ID,
             "cup_radius": round(float(self.cup_radius), 6),
             "shadow": self.shadow.as_dict(),
             "collections": self.collisions.spec_dict(),
@@ -227,17 +229,17 @@ class Stage3ArmRuntime:
 
 
 @dataclass
-class Stage3Runtime:
+class SessionRuntime:
     sim: object
-    scene: "Stage3Scene"
-    arms: dict[str, Stage3ArmRuntime]
+    scene: "StationScene"
+    arms: dict[str, SessionArmRuntime]
     semantics: dict = field(default_factory=dict)
     startup: dict = field(default_factory=dict)
     query_restore: list[dict] = field(default_factory=list)
     session_prefix: str = SESSION_RESOURCE_PREFIX
     build_error: type[Exception] = RuntimeError
 
-    def arm(self, unit_id: str) -> Stage3ArmRuntime:
+    def arm(self, unit_id: str) -> SessionArmRuntime:
         try:
             return self.arms[str(unit_id)]
         except KeyError as exc:
@@ -267,8 +269,9 @@ class Stage3Runtime:
 
     def as_dict(self) -> dict:
         return {
-            "controller_id": STAGE3_CONTROLLER_ID,
-            "contract_version": STAGE3_CONTRACT_VERSION,
+            "module": module_metadata("h-simulation", include_legacy=True),
+            "controller_id": STATION_CONTROLLER_ID,
+            "contract_version": STATION_CONTRACT_VERSION,
             "arms": {unit_id: arm.as_dict()
                      for unit_id, arm in self.arms.items()},
             "query_semantics": self.semantics,
@@ -313,7 +316,7 @@ def _ensure_queryable(sim, handles) -> list[dict]:
     """真实对方机械臂的连杆/pad 必须参与碰撞查询.
 
     只改 `collidable`/`measurable` 查询属性, 不改 static/respondable/质量/
-    摩擦/掩码; 记录原值, 由 :meth:`Stage3Runtime.destroy` 在会话结束时恢复.
+    摩擦/掩码; 记录原值, 由 :meth:`SessionRuntime.destroy` 在会话结束时恢复.
     """
     applied = []
     for h in handles:
@@ -352,7 +355,7 @@ def build_arm_runtime(sim, *, view: UnitSceneView, shadow_aliases,
                       error_cls: type[Exception] = RuntimeError,
                       discovery: Optional[DiscoveryCache] = None,
                       logger: Optional["logging.Logger"] = None
-                      ) -> tuple[Stage3ArmRuntime, Optional[dict]]:
+                      ) -> tuple[SessionArmRuntime, Optional[dict]]:
     """构建单臂影子副本/碰撞集合/规划器/锁存.
 
     调用方提供本臂的工位视图、影子别名、场景级障碍句柄与 station/
@@ -405,7 +408,7 @@ def build_arm_runtime(sim, *, view: UnitSceneView, shadow_aliases,
         checker = ConfigurationChecker(sim, probe, collisions,
                                        cup_radius=cup_radius)
         planner = LocalPlanner(checker, ik)
-        safety = Stage2Safety(logger=logger)
+        safety = MotionSafety(logger=logger)
         startup = {
             "fk": fk,
             "cup_radius_measured": round(cup_radius, 6),
@@ -423,7 +426,7 @@ def build_arm_runtime(sim, *, view: UnitSceneView, shadow_aliases,
         }
         if extra_startup:
             startup.update(extra_startup)
-        arm = Stage3ArmRuntime(
+        arm = SessionArmRuntime(
             unit_id=view.unit_id, view=view, shadow=shadow, probe=probe,
             collisions=collisions, checker=checker, planner=planner,
             safety=safety, cup_radius=cup_radius, startup=startup)
@@ -435,3 +438,10 @@ def build_arm_runtime(sim, *, view: UnitSceneView, shadow_aliases,
         if current_probe is not None:
             current_probe.destroy()
         raise
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# SessionArmRuntime / SessionRuntime (tracked in the H module naming
+# migration report).
+Stage3ArmRuntime = SessionArmRuntime
+Stage3Runtime = SessionRuntime

@@ -5,7 +5,7 @@ tags:
   - 类别/案例
   - 难度/中级
 created: 2026-11-10
-updated: 2026-11-21
+updated: 2026-11-28
 status: published
 ---
 
@@ -23,6 +23,8 @@ flexible-factory --help
 flexible-factory run --help
 flexible-factory order --help
 flexible-factory order start --help
+flexible-factory scenario --help
+flexible-factory scenario validate --help
 ```
 
 任何参数表与当前 `--help` 不一致时，先核对安装包版本和代码版本；不要据此
@@ -315,6 +317,51 @@ flexible-factory order create --file .\order.json --source manual --note "first 
 flexible-factory order show --order-id order-1 --version 1
 flexible-factory order start --order-id order-1 --version 1 --time 700
 ```
+
+## 场景文件
+
+`scenario` 子命令读取 `scenarios/<scenario_id>.json`，在启动前校验工件、订单版本、
+设备投影和目录/绑定；运行仍复用现有订单 runner。
+
+共享选项：
+
+| 选项 | 默认值 | 可选值/说明 |
+|---|---|---|
+| `--file PATH` | 必填 | 场景 JSON 文件；`-` 从 stdin 读取。 |
+| `--db PATH` | `var/catalog/catalog.db` | 读取订单版本元数据、写入运行记录。 |
+| `--catalog-source TEXT` | `code`；`code`、`db` | 订单模板来源；`db` 必须与代码目录等价。 |
+
+| 命令 | 额外选项 | 说明 |
+|---|---|---|
+| `scenario validate` | `--artifact-root PATH`、`--json` | 只读预检；成功退出 0，场景文件/语义失败退出 1。`--json` 输出稳定报告。 |
+| `scenario run` | `--artifact-root PATH`、`--host`、`--port`、`--actor`、`--path-library-root`、`--run-records`、`--record-dir`、`--record-size`、`--record-sample-dt`、`--log`、`--out-dir` | 先执行同一预检，再复用 `OrderService`/现有 runner 运行；场景文件控制 `transport_fleet`、`path_reuse`、`record_video`、`max_sim_time`。 |
+
+场景文件 v1 的关键字段：
+
+```json
+{
+  "schema_version": "v1_scenario_20261128",
+  "scenario_id": "full_flow_with_cart2",
+  "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+  "scene_profile": "full_flow",
+  "order": {"order_id": "order-full-flow-001", "version": 1},
+  "transport_fleet": "dual",
+  "max_sim_time": 1200.0,
+  "path_reuse": "off",
+  "record_video": false,
+  "devices": {"add": ["cart_2"], "remove": []}
+}
+```
+
+```powershell
+flexible-factory scenario validate --file .\scenarios\full_flow_with_cart2.json --json
+flexible-factory scenario run --file .\scenarios\full_flow_with_cart2.json
+```
+
+`devices.add` 只接受已登记且已有静态绑定的实例，并要求其 alias 存在于目标工件
+manifest；全新设备 ID 返回 `SCENARIO_DEVICE_NOT_REGISTERED`/`SCENARIO_DEVICE_UNBOUND`。
+`devices.remove` 是本次运行的逻辑删除，不删除工件对象或数据库事实；删除关键能力
+设备会在启动前返回 `SCENARIO_DEVICE_REMOVAL_INVALID`。
 
 ### `api serve`
 

@@ -2,6 +2,63 @@
 
 ## Unreleased
 
+- 场景文件与 `scenario` CLI（2026-11-28）：新增
+  `SCENARIO_SPEC_VERSION = v1_scenario_20261128`、`application/scenario.py`
+  （严格 JSON 解析、工件/profile/订单预检）和
+  `application/catalog_projection.py`（baseline + add - remove 的不可变目录投影、
+  候选过滤和原始候选诊断）。CLI 新增 `scenario validate` / `scenario run`；
+  `run` 复用现有 `OrderService`/order runner，不新增第二 worker 或
+  `sim.step()` owner。`ScenarioRunContext` 写入 `OrderRunCommand` 和运行
+  summary；投影目录贯穿订单编译、runner、`RunCoordinator` 和
+  `RunSnapshot.devices`。`devices.add` 只激活已登记、已绑定且工件 alias
+  存在的实例；新设备 ID 返回 `SCENARIO_DEVICE_NOT_REGISTERED`/
+  `SCENARIO_DEVICE_UNBOUND`；`devices.remove` 为逻辑删除，关键能力删除在
+  启动前返回 `SCENARIO_DEVICE_REMOVAL_INVALID`。新增
+  `tests/test_v1_scenario.py`、`test_v1_scenario_cli.py`、
+  `test_v1_catalog_projection.py`（33 passed）；全量纯测试 899 passed /
+  8 skipped。`config_digest`/`layout_digest`、`SCHEMA_VERSION`、
+  `SCENE_CONTRACT_VERSION`、产品版本和数据库 schema 不变；已在 CoppeliaSim 4.10 实机验证：
+  dual full_flow SUCCEEDED（136.3 s，FINAL=1，transport_DE→cart_2）；
+  cart_2 删除 bracket-only 场景 SUCCEEDED（159.15 s，transport_DE→agv_1）；
+  single full_flow 在既有 E 臂 AGV 托盘问题处 ABORTED。见
+  `docs/implementation/reports/architecture/v1-scenario-input-cli.md`。
+
+- 场景契约与扩展验收收尾（2026-11-27）：`ProcessCatalog.validate*` 增加
+  显式 `optional_missing_devices`，删除非关键设备后只要工序还有可用候选
+  即可通过预检；全部候选被删除时在启动前报告
+  `缺少可用候选设备`。`validate_bindings` 增加 `removed_device_ids`，
+  忽略已删除设备的静态绑定并报告 `ignored_bindings`/
+  `removed_devices_absent`；`scene_binding_records` 支持同一删除策略；
+  新增 `application.catalog.validate_scenario_catalog` 预检入口。
+  `SceneCapabilities` 增加只读 `devices`（`SCENE_PROFILE_VERSION =
+  v1_scene_profile_20261127`），`RunSnapshot` 增加 `DeviceSnapshot`
+  （`RUN_SNAPSHOT_VERSION = v1_run_snapshot_20261127c`）。新增
+  `SCENARIO_EXTENSION_POLICY_VERSION = v1_scenario_extension_20261127`。
+  新增 `tests/test_v1_scenario_extension_acceptance.py`（9 passed）和
+  `test_v1_run_snapshot.py` 设备投影用例；全量纯测试 866 passed / 8
+  skipped。`config_digest`/`layout_digest`、`SCHEMA_VERSION`、产品版本和
+  数据库 schema 不变；未执行 CoppeliaSim 实机扩展场景。见
+  `docs/implementation/reports/architecture/v1-scenario-contract-acceptance-closeout.md`。
+
+- H 模块命名迁移（2026-11-27）：新增 `flexible_factory/modules.py`
+  （`H_MODULE_IDS`、`module_id_for`、`module_metadata`、
+  `MODULE_NAMING_VERSION = v1_module_naming_20261127`），把核心类改为职责名
+  并在原模块保留兼容别名：`RunCoordinator`、`OperationTask`、
+  `BaseUnitController`、`MotionUnitController`、`StationUnitController`、
+  `FlowUnitController`、`MotionTaskState`、`MotionSafety`；场景/布局类改为
+  `BaseScene`、`StationScene`、`FlowScene`、`StationUnit`、`FlowUnit`、
+  `StationLayout`、`FlowLayout`、`FlowUnitSpec`、`FlowUnitView`。配置
+  `STAGE4_*`/`STAGE3_*`/`STAGE2_*` 增加 `FLOW_*`/`STATION_*`/`MOTION_*`
+  规范名并保留等值旧名；规范名从 `config_digest()` 排除，冻结摘要保持
+  `c132340c…ae9d` 不变。manifest schema 升到 `2.1`（旧 `2.0` 继续接受），
+  新增 `module`/`module_ids`；契约 `extra.v1.controller` 增加模块 ID 和
+  `execution_profile`；`RunSnapshot` 升到 `v1_run_snapshot_20261127b` 并
+  带模块元数据。冻结的 `spec.CONTROLLER_ID`/`COORDINATOR_ID`、Alembic
+  revision、`source_phase` 和 CoppeliaSim 对象 alias 中的阶段词不变。
+  `PRODUCT_VERSION`/`SCENE_CONTRACT_VERSION` 不变；全量纯测试 856 passed /
+  8 skipped，未执行 CoppeliaSim 实机验收。见
+  `docs/implementation/reports/architecture/v1-h-module-naming-migration.md`。
+
 - 业务阶段 5 WP0/WP1：冻结 `cart_2` 在 `transport_DE` 启动前不可用的业务
   用例（目标为改派未启动运输到已验收 `agv_1`，本轮未实现改派）与 `v005`
   dual 基线（订单 `phase7-dual-manual`、300 s 交期、1 FINAL/293.7 s、

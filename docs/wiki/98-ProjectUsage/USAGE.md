@@ -6,7 +6,7 @@ tags:
   - 类别/基础知识
   - 难度/初级
 created: 2026-10-26
-updated: 2026-11-24
+updated: 2026-11-28
 status: published
 sim_version: "4.10+"
 ---
@@ -410,6 +410,46 @@ planner 页可选择“规划车队假设”（single/dual）并查看候选的�
 同源反向代理或显式 CORS allowlist；首期 API 无认证/TLS，只作为本机工程
 工具使用。详细说明见 [frontend/README.md](../../../frontend/README.md)
 （仓库内路径：`frontend/README.md`）。
+
+## 场景文件（scenario）
+
+场景文件把“工件 + 订单版本 + 运行选项 + 设备投影”固定为一个可复现输入。
+文件放在 `scenarios/<scenario_id>.json`（数据目录，不是 Python 包）。
+
+    {
+      "schema_version": "v1_scenario_20261128",
+      "scenario_id": "full_flow_with_cart2",
+      "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+      "scene_profile": "full_flow",
+      "order": {"order_id": "order-full-flow-001", "version": 1},
+      "transport_fleet": "dual",
+      "max_sim_time": 1200.0,
+      "path_reuse": "off",
+      "record_video": false,
+      "devices": {"add": ["cart_2"], "remove": []}
+    }
+
+先只读预检，再运行：
+
+    flexible-factory scenario validate --file .\scenarios\full_flow_with_cart2.json --json
+    flexible-factory scenario run --file .\scenarios\full_flow_with_cart2.json
+
+`scenario validate` 只读取工件 manifest、订单版本和目录/绑定，不连接
+CoppeliaSim；退出码 0 表示通过，1 表示场景文件或语义预检失败。`scenario run`
+先执行同一预检，再复用现有 `OrderService`/订单 runner；`RunCoordinator` 仍是
+唯一步进点，不新增第二套 worker。
+
+设备语义：
+
+- `devices.add` 只激活已登记且已有静态绑定、且 alias 存在于目标工件 manifest
+  的实例；全新 ID（例如 `agv_2`）在启动前返回
+  `SCENARIO_DEVICE_NOT_REGISTERED`/`SCENARIO_DEVICE_UNBOUND`。
+- `devices.remove` 是本次运行的逻辑删除，不删除工件对象或数据库事实；删除
+  关键能力设备会在启动前返回 `SCENARIO_DEVICE_REMOVAL_INVALID`。
+- `dual` 车队仍要求 `cart_2` 在活动目录和工件 alias 中；删除 `cart_2` 后只能
+  用 `single`。
+- 场景文件不写入工件、订单版本或 DAG digest；修改工件后应更新
+  `artifact_id`，而不是改写旧场景文件。
 
 ## 静态工艺与资源定义的数据库存储（维护操作）
 

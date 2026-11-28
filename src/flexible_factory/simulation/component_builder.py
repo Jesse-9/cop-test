@@ -23,8 +23,8 @@ from . import physics as phys
 from .conveyor import BeltGeometry, ConveyorController
 from .material_manager import MaterialManager
 from .pioneer import PioneerController
-from .scene_base import Stage1Scene, alias_of, subtree
-from .unit_controller_base import Stage1UnitController, UnitTaskState
+from .scene_base import BaseScene, alias_of, subtree
+from .unit_controller_base import BaseUnitController, UnitTaskState
 from .suction_base import SuctionController
 from .ur5_ik import Ur5IkController
 
@@ -103,7 +103,7 @@ def stop_simulation(sim) -> None:
 # 组件装配
 # ═══════════════════════════════════════════════════════════════
 
-def build_components(sim, simIK, scene: Stage1Scene, logger):
+def build_components(sim, simIK, scene: BaseScene, logger):
     belt = scene.handle(cfg.ALIASES["conveyor"])
     entry = scene.handle(cfg.ALIASES["conveyor_entry"])
     stop = scene.handle(cfg.ALIASES["conveyor_stop"])
@@ -149,7 +149,7 @@ def build_components(sim, simIK, scene: Stage1Scene, logger):
 # 故障注入准备
 # ═══════════════════════════════════════════════════════════════
 
-def prepare_fault(sim, scene: Stage1Scene, fault: str,
+def prepare_fault(sim, scene: BaseScene, fault: str,
                   materials: MaterialManager, logger) -> list[str]:
     notes = []
     if fault == cfg.FAULT_SENSOR_DISABLED:
@@ -189,7 +189,7 @@ def _pose_dict(sim, handle: int) -> dict:
     }
 
 
-def collect_evidence(sim, scene: Stage1Scene, comp, controller,
+def collect_evidence(sim, scene: BaseScene, comp, controller,
                      material_handle: int, target: str) -> dict:
     """采集证据; 仿真被外部停止/对象被移除时返回最小证据而不是抛异常。"""
     try:
@@ -271,7 +271,7 @@ def collect_agv_load_follow(sim, agv_start_pose, agv_end_pose,
 # conveyor 驱动探测
 # ═══════════════════════════════════════════════════════════════
 
-def probe_conveyor_drive(sim, scene: Stage1Scene, comp, steps: int = 10) -> dict:
+def probe_conveyor_drive(sim, scene: BaseScene, comp, steps: int = 10) -> dict:
     """确认内置 conveyor 脚本在驱动 pad, 并测量停车响应。
 
     1. 下发 CONVEYOR_SPEED, 先推进若干步等 customization 脚本重建 pad;
@@ -330,7 +330,7 @@ def probe_conveyor_drive(sim, scene: Stage1Scene, comp, steps: int = 10) -> dict
 # 单任务运行
 # ═══════════════════════════════════════════════════════════════
 
-def run_task(sim, scene: Stage1Scene, comp, target: str, uid: int,
+def run_task(sim, scene: BaseScene, comp, target: str, uid: int,
              fault: str, max_sim_time: float, logger,
              stop_event=None, pause_event=None, pause_ack_event=None,
              on_start=None) -> tuple[dict, int]:
@@ -351,7 +351,7 @@ def run_task(sim, scene: Stage1Scene, comp, target: str, uid: int,
     logger.info("[TASK] uid=%s target=%s fault=%s spawn=%s", uid, target,
                 fault, [round(v, 3) for v in cfg.MATERIAL_SPAWN_POS])
 
-    controller = Stage1UnitController(
+    controller = BaseUnitController(
         sim=sim, scene=scene, materials=materials,
         conveyor=comp["conveyor"], belt_geometry=comp["geometry"],
         ik=comp["ik"], suction=comp["suction"], agv=comp["agv"],
@@ -431,7 +431,7 @@ def run_task(sim, scene: Stage1Scene, comp, target: str, uid: int,
 # 主流程
 # ═══════════════════════════════════════════════════════════════
 
-def run_loaded_scene(sim, simIK, scene: Stage1Scene, *,
+def run_loaded_scene(sim, simIK, scene: BaseScene, *,
                      target: str = "station", fault: str = cfg.FAULT_NONE,
                      max_sim_time: float = 90.0, repeat: int = 1,
                      out_dir=REPORT_DIR, logger,

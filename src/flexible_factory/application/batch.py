@@ -89,7 +89,7 @@ def resolve_batch(scenario: str, *, profile: str = "",
     ``batch`` 缺省且 ``profile`` 为 ``default`` 时严格使用
     ``SCENARIO_BATCH[scenario]``; 非默认 profile 只用于 ``full_flow``.
     """
-    if scenario not in cfg.STAGE4_SCENARIOS:
+    if scenario not in cfg.FLOW_SCENARIOS:
         raise BatchError(f"未知 scenario: {scenario!r}")
     profile_name = str(profile or DEFAULT_BATCH_PROFILE)
     if batch is not None:

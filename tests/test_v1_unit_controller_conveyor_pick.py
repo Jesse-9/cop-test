@@ -14,11 +14,11 @@ from flexible_factory.simulation import config_base as base
 from flexible_factory.simulation.conveyor import BeltGeometry
 from flexible_factory.simulation.layout import line_specs
 from flexible_factory.simulation.material_manager import MaterialState
-from flexible_factory.simulation.unit_controller import Stage4UnitController
+from flexible_factory.simulation.unit_controller import FlowUnitController
 from flexible_factory.simulation.unit_controller_base import (
     MismatchReason, UnitTaskState)
 from flexible_factory.simulation.unit_controller_motion import (
-    Stage2UnitController)
+    MotionUnitController)
 
 
 class _Material:
@@ -49,14 +49,14 @@ class _Scene:
 
 
 def _stage2():
-    controller = Stage2UnitController.__new__(Stage2UnitController)
+    controller = MotionUnitController.__new__(MotionUnitController)
     controller.belt_geometry = BeltGeometry((0.0, 0.0, 0.45),
                                             (1.0, 0.0, 0.45))
     return controller
 
 
 def _stage4(line_id: str):
-    controller = Stage4UnitController.__new__(Stage4UnitController)
+    controller = FlowUnitController.__new__(FlowUnitController)
     controller.line = line_specs()[line_id]
     controller.belt_geometry = controller.line.geometry
     return controller

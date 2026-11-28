@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 
 from .. import spec
+from ..modules import module_metadata
 from . import assembly_mvp as mvp
 from .materials import ItemType
 from .orders import OrderDiagnostic, OrderSpec
@@ -76,6 +77,28 @@ class SceneZoneCapability:
 
 
 @dataclass(frozen=True)
+class SceneDeviceCapability:
+    """场景 profile 可见的设备实例; 只读投影, 不含句柄或绑定状态."""
+
+    device_id: str
+    device_type: str
+    capabilities: tuple[str, ...] = ()
+    resources: tuple[str, ...] = ()
+    default_line_id: str = ""
+    physical: bool = True
+
+    def as_dict(self) -> dict:
+        return {
+            "device_id": self.device_id,
+            "device_type": self.device_type,
+            "capabilities": list(self.capabilities),
+            "resources": list(self.resources),
+            "default_line_id": self.default_line_id,
+            "physical": bool(self.physical),
+        }
+
+
+@dataclass(frozen=True)
 class SceneCapabilities:
     """一个 profile (或未绑定目录) 的静态能力清单."""
 
@@ -87,6 +110,7 @@ class SceneCapabilities:
     target_item_types: tuple[ItemType, ...]
     input_item_types: tuple[ItemType, ...]
     zones: tuple[SceneZoneCapability, ...]
+    devices: tuple[SceneDeviceCapability, ...] = ()
     artifact_id: str = ""
     profile_version: str = SCENE_PROFILE_VERSION
 
@@ -132,6 +156,7 @@ class SceneCapabilities:
 
     def as_dict(self) -> dict:
         return {
+            "module": module_metadata("h-scenarios", include_legacy=True),
             "profile_version": self.profile_version,
             "scene_profile": self.scene_profile,
             "profile_source": self.source,
@@ -144,6 +169,7 @@ class SceneCapabilities:
             "templates": [row.id for row in self.templates],
             "routes": [row.id for row in self.routes],
             "zones": [row.as_dict() for row in self.zones],
+            "devices": [row.as_dict() for row in self.devices],
         }
 
 
@@ -299,6 +325,27 @@ def _zone_capabilities(catalog: ProcessCatalog,
     return tuple(rows)
 
 
+def _device_capabilities(
+        catalog: ProcessCatalog,
+        templates: Iterable[OperationTemplate]
+        ) -> tuple[SceneDeviceCapability, ...]:
+    """profile 可见设备: 只列出被允许工序引用的设备实例."""
+    used = {device_id for template in templates
+            for device_id in template.candidate_devices}
+    rows = [
+        SceneDeviceCapability(
+            device_id=device.id,
+            device_type=device.kind,
+            capabilities=tuple(device.capabilities),
+            resources=tuple(device.resources),
+            default_line_id=device.default_line_id,
+            physical=bool(device.physical))
+        for device in catalog.devices
+        if device.id in used]
+    rows.sort(key=lambda row: (row.device_type, row.device_id))
+    return tuple(rows)
+
+
 def capabilities_for_profile(
         profile: str, catalog: ProcessCatalog, *,
         source: str = PROFILE_SOURCE_DEFAULT, artifact_id: str = "",
@@ -359,7 +406,8 @@ def capabilities_for_profile(
                                        key=lambda row: row.value)),
         input_item_types=tuple(sorted(inputs,
                                       key=lambda row: row.value)),
-        zones=zones, artifact_id=str(artifact_id or ""))
+        zones=zones, artifact_id=str(artifact_id or ""),
+        devices=_device_capabilities(catalog, templates))
 
 
 def capabilities_from_manifest(manifest: dict, catalog: ProcessCatalog, *,
@@ -398,7 +446,8 @@ def unbound_capabilities(catalog: ProcessCatalog) -> SceneCapabilities:
                                        key=lambda row: row.value)),
         input_item_types=tuple(sorted(inputs,
                                       key=lambda row: row.value)),
-        zones=zones)
+        zones=zones,
+        devices=_device_capabilities(catalog, templates))
 
 
 def order_required_profile(order: OrderSpec,
@@ -452,7 +501,8 @@ __all__ = [
     "DEFAULT_SCENE_PROFILE", "PROFILE_ASSEMBLY_MVP", "PROFILE_FULL_FLOW",
     "PROFILE_SOURCE_DEFAULT", "PROFILE_SOURCE_MANIFEST",
     "PROFILE_SOURCE_UNBOUND", "SCENE_PROFILES", "SCENE_PROFILE_VERSION",
-    "SceneCapabilities", "SceneProfileError", "SceneZoneCapability",
+    "SceneCapabilities", "SceneDeviceCapability", "SceneProfileError",
+    "SceneZoneCapability",
     "capabilities_for_profile", "capabilities_from_manifest",
     "normalize_scene_profile", "order_profile_diagnostics",
     "order_required_profile", "profile_allows_template",

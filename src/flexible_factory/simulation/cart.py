@@ -4,7 +4,7 @@
 
   - **只新增对象**: 不改动任何现有对象、资源表、工艺目录、工件或 manifest;
     不修改 ``simulation/config*.py``，因此 ``config_digest`` 不变;
-  - **不进入调度**: 不占资源、不建 ``Stage4Task``、不产生事件、不调用
+  - **不进入调度**: 不占资源、不建 ``OperationTask``、不产生事件、不调用
     ``sim.step()``；步进只由调用方（``tools/cart.py drive``）自己负责;
   - **全部 static + respondable**: 不受重力推动、不会被 AGV 顶走，
     因此不会改变既有 ``full_flow`` 的物料流与验收结果;
@@ -31,7 +31,7 @@ from typing import Optional
 
 from . import config_base as base
 from . import physics as phys
-from .layout import Stage4Layout, default_layout, rect_clearance
+from .layout import FlowLayout, default_layout, rect_clearance
 from .layout_base import Rect, rect_inside
 
 CART_VERSION = "v1_cart_prop_20261116"
@@ -202,7 +202,7 @@ def cart_parts(spec: Optional[CartSpec] = None) -> tuple[dict, ...]:
 # 几何间隙（纯函数，不需要仿真器）
 # ═══════════════════════════════════════════════════════════════
 
-def obstacle_rects(layout: Optional[Stage4Layout] = None
+def obstacle_rects(layout: Optional[FlowLayout] = None
                    ) -> tuple[tuple[str, Rect], ...]:
     """既有车间几何的 XY 投影（只读, 用于停放点间隙检查）。"""
     layout = layout or default_layout()
@@ -228,7 +228,7 @@ def obstacle_rects(layout: Optional[Stage4Layout] = None
 
 
 def clearance_report(spec: Optional[CartSpec] = None,
-                     layout: Optional[Stage4Layout] = None,
+                     layout: Optional[FlowLayout] = None,
                      *, gap: float = CLEARANCE_GAP) -> dict:
     """计算小车占地与既有几何的间隙；不连接仿真器。"""
     spec = spec or CartSpec()
@@ -257,7 +257,7 @@ def clearance_report(spec: Optional[CartSpec] = None,
     }
 
 
-def default_cart_spec(layout: Optional[Stage4Layout] = None) -> CartSpec:
+def default_cart_spec(layout: Optional[FlowLayout] = None) -> CartSpec:
     """按候选点顺序返回第一个与既有几何不冲突的停放规格。"""
     layout = layout or default_layout()
     candidates = (
@@ -309,7 +309,7 @@ def _require_stopped(sim) -> None:
 
 def build_cart(sim, spec: Optional[CartSpec] = None, *,
                replace: bool = False,
-               layout: Optional[Stage4Layout] = None,
+               layout: Optional[FlowLayout] = None,
                require_clear: bool = True) -> dict:
     """在当前已加载场景里创建小车；返回创建结果与间隙报告。
 

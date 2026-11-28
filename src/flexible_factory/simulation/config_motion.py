@@ -23,10 +23,21 @@ from . import config_base as base
 # 契约与控制器标识
 # ═══════════════════════════════════════════════════════════════
 
-STAGE2_CONTRACT_VERSION = "stage2_contract_20261028_v4"
-STAGE2_CONTROLLER_ID = "stage2.unit_controller.Stage2UnitController"
-STAGE2_RUNNER_ID = "stage2.run.run_loaded_scene_stage2"
-STAGE2_PHASE = "stage2"
+# 规范名称: 运动层 (H-simulation 的 motion profile) 的稳定契约与版本.
+# 这些常量是 config_digest 的排除项 (见 simulation/contract.py); 旧名
+# STAGE2_* 保留用于历史工件和测试兼容.
+MOTION_CONTRACT_VERSION = "stage2_contract_20261028_v4"
+# 冻结的工件/诊断契约 ID: 有意保留历史类名, 新代码用类名
+# MotionUnitController, 但该字符串参与历史记录兼容.
+MOTION_CONTROLLER_ID = "stage2.unit_controller.Stage2UnitController"
+MOTION_RUNNER_ID = "stage2.run.run_loaded_scene_stage2"
+MOTION_PHASE = "stage2"
+
+# 旧阶段标签兼容别名; 新代码使用上面的规范名.
+STAGE2_CONTRACT_VERSION = MOTION_CONTRACT_VERSION
+STAGE2_CONTROLLER_ID = MOTION_CONTROLLER_ID
+STAGE2_RUNNER_ID = MOTION_RUNNER_ID
+STAGE2_PHASE = MOTION_PHASE
 
 # 会话资源别名前缀: 不允许出现在保存后的 .ttt 工件中 (06-09 §8.4)
 SESSION_RESOURCE_PREFIX = "Shadow_"
@@ -229,7 +240,9 @@ SAFETY_LATCH_CODE = "SAFETY_LATCH"
 RUNTIME_HAZARD_FAULT = "runtime_obstacle"
 RUNTIME_HAZARD_SIZE = (0.08, 0.08, 0.08)
 RUNTIME_HAZARD_ALIAS = "Fault_Runtime_Obstacle"
-STAGE2_FAULT_CHOICES = tuple(base.FAULT_CHOICES) + (RUNTIME_HAZARD_FAULT,)
+MOTION_FAULT_CHOICES = tuple(base.FAULT_CHOICES) + (RUNTIME_HAZARD_FAULT,)
+# 旧阶段标签兼容别名; 新代码使用 MOTION_FAULT_CHOICES.
+STAGE2_FAULT_CHOICES = MOTION_FAULT_CHOICES
 
 # ═══════════════════════════════════════════════════════════════
 # 阶段 2.01: 动作与轨迹优化 (06-10)

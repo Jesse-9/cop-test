@@ -21,7 +21,7 @@ from typing import Optional
 
 from . import config_base as base
 from . import physics as phys
-from .scene_base import (SceneBuildError, Stage1Scene, _chain_joints,
+from .scene_base import (SceneBuildError, BaseScene, _chain_joints,
                           _create_box, _create_cylinder_sensor,
                           _end_link_max_z, _find_scripts, _load_model,
                           _measure_top_run, _model_bbox, _quat_equivalent,
@@ -29,13 +29,14 @@ from .scene_base import (SceneBuildError, Stage1Scene, _chain_joints,
                           alias_of, all_objects, resolve_alias, subtree)
 
 from . import config_dual as cfg
-from .layout_dual import (Stage3Layout, UnitLayoutView, UnitSpec, default_layout,
+from ..modules import module_metadata
+from .layout_dual import (StationLayout, UnitLayoutView, UnitSpec, default_layout,
                      layout_from_dict, quat_from_yaw, validate_layout,
                      yaw_from_quat)
 
 
-class Stage3SceneError(SceneBuildError):
-    code = "STAGE3_SCENE"
+class StationSceneError(SceneBuildError):
+    code = "STATION_SCENE"
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -43,7 +44,7 @@ class Stage3SceneError(SceneBuildError):
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass
-class Stage3Unit:
+class StationUnit:
     unit_id: str
     index: int
     spec: UnitSpec
@@ -113,18 +114,27 @@ class Stage3Unit:
 # ═══════════════════════════════════════════════════════════════
 
 @dataclass
-class Stage3Scene(Stage1Scene):
-    stage3_layout: Optional[Stage3Layout] = None
-    units: dict[str, Stage3Unit] = field(default_factory=dict)
+class StationScene(BaseScene):
+    station_layout: Optional[StationLayout] = None
+    units: dict[str, StationUnit] = field(default_factory=dict)
     parent_build_report: dict = field(default_factory=dict)
+
+    @property
+    def stage3_layout(self) -> Optional[StationLayout]:
+        """旧字段读取兼容; 新代码使用 ``station_layout``."""
+        return self.station_layout
+
+    @stage3_layout.setter
+    def stage3_layout(self, value: Optional[StationLayout]) -> None:
+        self.station_layout = value
 
     # ── 工位访问 ────────────────────────────────────────────
 
-    def unit(self, unit_id: str) -> Stage3Unit:
+    def unit(self, unit_id: str) -> StationUnit:
         try:
             return self.units[str(unit_id)]
         except KeyError as exc:
-            raise Stage3SceneError(
+            raise StationSceneError(
                 f"未知工位 {unit_id!r}; 可用 {sorted(self.units)}") from exc
 
     @property
@@ -135,7 +145,8 @@ class Stage3Scene(Stage1Scene):
     def builder_info(self) -> dict:
         return {
             "module": "flexible_factory.simulation.scene_dual",
-            "version": cfg.STAGE3_SCENE_BUILDER_VERSION,
+            **module_metadata("h-simulation", include_legacy=True),
+            "version": cfg.STATION_SCENE_BUILDER_VERSION,
             "clear_scene": False,
             "loads_parent_artifact": True,
             "builds_second_unit": True,
@@ -243,36 +254,36 @@ class Stage3Scene(Stage1Scene):
         # 先执行阶段一 A 单元/传送带/AGV 的既有契约 (43 项基线保持不变)
         super().verify()
         checks = self.build_report.get("checks", [])
-        layout = self.stage3_layout or self.layout
+        layout = self.station_layout or self.layout
         if layout is None:
-            raise Stage3SceneError("Stage3Scene 缺少 layout")
+            raise StationSceneError("StationScene 缺少 layout")
 
         def check(name, ok, detail=""):
             checks.append({"name": name, "ok": bool(ok), "detail": detail})
             return ok
 
         layout_report = validate_layout(layout)
-        check("stage3_layout_static_validation", layout_report["ok"],
+        check("station_layout_static_validation", layout_report["ok"],
               f"layout={layout.name} "
               f"({sum(1 for c in layout_report['checks'] if c['ok'])}"
               f"/{len(layout_report['checks'])} checks)")
-        check("stage3_layout_name", layout.name == cfg.STAGE3_LAYOUT_NAME,
-              f"name={layout.name!r} expected={cfg.STAGE3_LAYOUT_NAME!r}")
+        check("station_layout_name", layout.name == cfg.STATION_LAYOUT_NAME,
+              f"name={layout.name!r} expected={cfg.STATION_LAYOUT_NAME!r}")
 
         index = alias_index(self.sim)
         for alias in cfg.REQUIRED_ALIASES:
             hits = index.get(alias, [])
-            check(f"stage3_alias_unique:{alias}", len(hits) == 1,
+            check(f"station_alias_unique:{alias}", len(hits) == 1,
                   f"{len(hits)} 个匹配")
 
         for unit_id in ("A", "B"):
             try:
                 unit = self.unit(unit_id)
-            except Stage3SceneError as exc:
-                check(f"stage3_unit_present:{unit_id}", False, str(exc))
+            except StationSceneError as exc:
+                check(f"station_unit_present:{unit_id}", False, str(exc))
                 continue
             for row in _verify_unit(self.sim, unit, layout.unit(unit_id)):
-                check(f"stage3_{unit_id}:{row['name']}", row["ok"],
+                check(f"station_{unit_id}:{row['name']}", row["ok"],
                       row["detail"])
 
         # dock 传感器位置
@@ -285,11 +296,11 @@ class Stage3Scene(Stage1Scene):
                             base.AGV_DOCK_SENSOR_Z]
                 ok = all(abs(pos[i] - expected[i]) <= 0.002
                          for i in range(3))
-                check(f"stage3_dock_sensor:{unit_id}", ok,
+                check(f"station_dock_sensor:{unit_id}", ok,
                       f"pos={[round(v, 4) for v in pos]} "
                       f"expected={[round(v, 4) for v in expected]}")
             except Exception as exc:
-                check(f"stage3_dock_sensor:{unit_id}", False, str(exc))
+                check(f"station_dock_sensor:{unit_id}", False, str(exc))
 
         # 共享取料区 dummy
         try:
@@ -298,11 +309,11 @@ class Stage3Scene(Stage1Scene):
             expected = list(layout.pick_zone_center)
             ok = pick >= 0 and all(abs(pos[i] - expected[i]) <= 0.005
                                    for i in range(3))
-            check("stage3_pick_zone_dummy", ok,
+            check("station_pick_zone_dummy", ok,
                   f"pos={[round(v, 4) for v in pos]} "
                   f"expected={[round(v, 4) for v in expected]}")
         except Exception as exc:
-            check("stage3_pick_zone_dummy", False, str(exc))
+            check("station_pick_zone_dummy", False, str(exc))
 
         # 放置目标 dummy
         for unit_id in ("A", "B"):
@@ -312,11 +323,11 @@ class Stage3Scene(Stage1Scene):
                     unit.place_target, self.sim.handle_world))
                 expected = list(unit.spec.station_material_pose)
                 ok = all(abs(pos[i] - expected[i]) <= 0.005 for i in range(3))
-                check(f"stage3_place_target:{unit_id}", ok,
+                check(f"station_place_target:{unit_id}", ok,
                       f"pos={[round(v, 4) for v in pos]} "
                       f"expected={[round(v, 4) for v in expected]}")
             except Exception as exc:
-                check(f"stage3_place_target:{unit_id}", False, str(exc))
+                check(f"station_place_target:{unit_id}", False, str(exc))
 
         # AGV 初始位姿: dock A + -Y 朝向. 运行后保存必须失败 (has_run 保护).
         try:
@@ -328,21 +339,21 @@ class Stage3Scene(Stage1Scene):
                       and abs(pose[1] - expected_xy[1]) <= 0.02)
             yaw_ok = abs((yaw - layout.agv_initial_yaw + math.pi)
                          % (2.0 * math.pi) - math.pi) <= 0.02
-            check("stage3_agv_initial_pose", pos_ok and yaw_ok,
+            check("station_agv_initial_pose", pos_ok and yaw_ok,
                   f"pos=({pose[0]:.4f},{pose[1]:.4f}) yaw={yaw:.4f} "
                   f"expected=({expected_xy[0]:.4f},{expected_xy[1]:.4f}) "
                   f"yaw={layout.agv_initial_yaw:.4f}")
         except Exception as exc:
-            check("stage3_agv_initial_pose", False, str(exc))
+            check("station_agv_initial_pose", False, str(exc))
 
         # 会话资源不得在构建/保存时存在
         shadow = sorted({alias_of(self.sim, h) for h in all_objects(self.sim)
                          if (alias_of(self.sim, h) or "").startswith(
                              cfg.SESSION_RESOURCE_PREFIX)})
-        check("stage3_no_session_resources", not shadow,
+        check("station_no_session_resources", not shadow,
               f"found={shadow}")
 
-        self.build_report["stage3"] = {
+        self.build_report["station"] = {
             "layout": layout.as_dict(),
             "layout_report": layout_report,
             "units": {unit_id: unit.as_dict()
@@ -365,7 +376,7 @@ class Stage3Scene(Stage1Scene):
 # 单元契约
 # ═══════════════════════════════════════════════════════════════
 
-def _verify_unit(sim, unit: Stage3Unit, spec: UnitSpec) -> list[dict]:
+def _verify_unit(sim, unit: StationUnit, spec: UnitSpec) -> list[dict]:
     out: list[dict] = []
 
     def check(name, ok, detail=""):
@@ -477,11 +488,11 @@ def _create_unit_robot(sim, island: int, spec: UnitSpec) -> dict:
             if sim.getObjectType(h) == sim.object_forcesensor_type:
                 break
     if connection < 0:
-        raise Stage3SceneError(f"{aliases['robot']} 找不到 connection 末端")
+        raise StationSceneError(f"{aliases['robot']} 找不到 connection 末端")
 
     joints = _chain_joints(sim, arm, connection)
     if len(joints) != 6:
-        raise Stage3SceneError(
+        raise StationSceneError(
             f"{aliases['robot']} 关节数不是 6: {len(joints)}")
 
     low, high = base.ARM_JOINT_LIMIT
@@ -570,12 +581,12 @@ def _create_dummy(sim, alias: str, pose, parent: int) -> int:
     elif len(values) == 7:
         sim.setObjectPose(h, values, sim.handle_world)
     else:
-        raise Stage3SceneError(
+        raise StationSceneError(
             f"{alias} dummy 位姿必须是 3 或 7 元素, 实际 {len(values)}")
     return h
 
 
-def _move_agv_to_layout(sim, agv_root: int, layout: Stage3Layout) -> None:
+def _move_agv_to_layout(sim, agv_root: int, layout: StationLayout) -> None:
     """构建期把 AGV 放到 dock A 并转向 -Y; 只在停止态执行一次."""
     pose = layout.agv_route_pose_a
     sim.setObjectPose(agv_root, list(pose), sim.handle_world)
@@ -615,7 +626,7 @@ def _remove_second_unit(sim) -> None:
 
 
 def _resolve_unit(sim, spec: UnitSpec,
-                  index: Optional[dict] = None) -> Stage3Unit:
+                  index: Optional[dict] = None) -> StationUnit:
     aliases = spec.aliases
     index = index or alias_index(sim)
 
@@ -630,10 +641,10 @@ def _resolve_unit(sim, spec: UnitSpec,
             if sim.getObjectType(h) == sim.object_forcesensor_type:
                 break
     if connection < 0:
-        raise Stage3SceneError(f"{aliases['robot']} 找不到 connection 末端")
+        raise StationSceneError(f"{aliases['robot']} 找不到 connection 末端")
     joints = _chain_joints(sim, arm, connection)
     if len(joints) != 6:
-        raise Stage3SceneError(f"{aliases['robot']} 关节数不是 6: {len(joints)}")
+        raise StationSceneError(f"{aliases['robot']} 关节数不是 6: {len(joints)}")
 
     pad = find(aliases["suction"])
     model_sensor = -1
@@ -650,9 +661,9 @@ def _resolve_unit(sim, spec: UnitSpec,
                 sim.object_forcesensor_type:
             link = h
 
-    return Stage3Unit(
+    return StationUnit(
         unit_id=spec.unit_id, index=spec.index, spec=spec,
-        layout=UnitLayoutView(layout_name=cfg.STAGE3_LAYOUT_NAME, spec=spec),
+        layout=UnitLayoutView(layout_name=cfg.STATION_LAYOUT_NAME, spec=spec),
         island=find(aliases["island"]), station=find(aliases["station"]),
         robot_root=arm, robot_connection=connection, robot_joints=joints,
         suction_root=pad, tcp=find(aliases["tcp"]),
@@ -666,9 +677,9 @@ def _resolve_unit(sim, spec: UnitSpec,
     )
 
 
-def build_second_unit(sim, base_scene: Stage1Scene,
-                      layout: Optional[Stage3Layout] = None) -> Stage3Scene:
-    """在已加载的 stage2 场景上增加 B 单元, 返回 Stage3Scene.
+def build_second_unit(sim, base_scene: BaseScene,
+                      layout: Optional[StationLayout] = None) -> StationScene:
+    """在已加载的 stage2 场景上增加 B 单元, 返回 StationScene.
 
     调用前必须由生命周期加载 stage2 工件并处于停止态. 本函数不重建 A 单元,
     不清场; 任何失败都会尝试删除本次新建的 B 对象并抛异常.
@@ -677,15 +688,15 @@ def build_second_unit(sim, base_scene: Stage1Scene,
     report = validate_layout(layout)
     if not report["ok"]:
         failed = [c for c in report["checks"] if not c["ok"]]
-        raise Stage3SceneError(
+        raise StationSceneError(
             f"布局 {layout.name!r} 静态校验失败: " + "; ".join(
                 f"{c['check']}({c['detail']})" for c in failed))
     try:
         state = int(sim.getSimulationState())
     except Exception as exc:
-        raise Stage3SceneError(f"无法读取仿真状态: {exc}") from exc
+        raise StationSceneError(f"无法读取仿真状态: {exc}") from exc
     if state != int(sim.simulation_stopped):
-        raise Stage3SceneError(f"构建第二单元必须处于停止态 (state={state})")
+        raise StationSceneError(f"构建第二单元必须处于停止态 (state={state})")
 
     # A 单元必须与布局一致 (dock 允许因 AGV 朝向调整而移动)
     for key in ("island_pos", "station_pos", "arm_base"):
@@ -694,25 +705,25 @@ def build_second_unit(sim, base_scene: Stage1Scene,
         if actual is not None and not all(
                 abs(float(a) - float(b)) <= 1e-6
                 for a, b in zip(actual, expected)):
-            raise Stage3SceneError(
-                f"父场景 A 单元 {key}={actual} 与阶段三布局 {expected} 不一致")
+            raise StationSceneError(
+                f"父场景 A 单元 {key}={actual} 与双站层布局 {expected} 不一致")
 
     index = alias_index(sim)
-    stage3_added = {
+    station_added = {
         *cfg.ALIASES["unit"]["B"].values(),
         cfg.ALIASES["dock_sensor"]["B"],
         cfg.ALIASES["place_target_a"],
         cfg.ALIASES["place_target_b"],
         cfg.ALIASES["pick_zone"],
     }
-    existing = sorted(alias for alias in stage3_added if alias in index)
+    existing = sorted(alias for alias in station_added if alias in index)
     if existing:
-        raise Stage3SceneError(f"场景已包含阶段三对象: {existing}")
+        raise StationSceneError(f"场景已包含双站对象: {existing}")
 
     island_root = base_scene.handle(base.ALIASES["roots"][2])
     mobile_root = base_scene.handle(base.ALIASES["roots"][3])
     if island_root < 0 or mobile_root < 0:
-        raise Stage3SceneError("父场景缺少 Island/Mobile 层级根")
+        raise StationSceneError("父场景缺少 Island/Mobile 层级根")
 
     spec_b = layout.unit("B")
     agv_pose_before = None
@@ -749,11 +760,11 @@ def build_second_unit(sim, base_scene: Stage1Scene,
 
         agv = base_scene.agv_root
         if agv < 0:
-            raise Stage3SceneError("父场景缺少 AGV")
+            raise StationSceneError("父场景缺少 AGV")
         _move_agv_to_layout(sim, agv, layout)
         dock_a = base_scene.handle(cfg.ALIASES["dock_sensor"]["A"])
         if dock_a < 0:
-            raise Stage3SceneError("父场景缺少 dock A 传感器")
+            raise StationSceneError("父场景缺少 dock A 传感器")
         _move_dock_sensor(sim, dock_a, layout.unit("A").dock)
         _create_cylinder_sensor(
             sim, cfg.ALIASES["dock_sensor"]["B"], parent=mobile_root,
@@ -768,7 +779,7 @@ def build_second_unit(sim, base_scene: Stage1Scene,
                                 dock_a_local_before, agv_pose_before)
         raise
 
-    scene = Stage3Scene(sim=sim, layout=layout, stage3_layout=layout)
+    scene = StationScene(sim=sim, layout=layout, station_layout=layout)
     _inherit_base_scene(scene, base_scene)
     new_index = alias_index(sim)
     scene.units = {
@@ -792,13 +803,13 @@ def build_second_unit(sim, base_scene: Stage1Scene,
         _remove_second_unit(sim)
         _restore_shared_objects(sim, base_scene.agv_root,
                                 dock_a_local_before, agv_pose_before)
-        raise Stage3SceneError(
-            "阶段三场景契约校验失败: " + "; ".join(
+        raise StationSceneError(
+            "双站场景契约校验失败: " + "; ".join(
                 f"{c['name']}({c['detail']})" for c in failed))
     return scene
 
 
-def _inherit_base_scene(scene: Stage3Scene, base_scene: Stage1Scene) -> None:
+def _inherit_base_scene(scene: StationScene, base_scene: BaseScene) -> None:
     """复制 A 单元/传送带/AGV 的运行时字段 (句柄在当前会话有效)."""
     scene.handles.update(dict(base_scene.handles))
     scene.robot_root = base_scene.robot_root
@@ -847,11 +858,11 @@ def _adopt_conveyor_meta(sim, belt: int) -> dict:
     return run
 
 
-def adopt_stage3_scene(sim, layout: Optional[Stage3Layout] = None
-                       ) -> Stage3Scene:
-    """把当前已加载的 stage3 .ttt 重新解析为 Stage3Scene (只读)."""
+def adopt_station_scene(sim, layout: Optional[StationLayout] = None
+                       ) -> StationScene:
+    """把当前已加载的 stage3 .ttt 重新解析为 StationScene (只读)."""
     layout = default_layout() if layout is None else layout
-    scene = Stage3Scene(sim=sim, layout=layout, stage3_layout=layout)
+    scene = StationScene(sim=sim, layout=layout, station_layout=layout)
     index = alias_index(sim)
 
     for name in base.ALIASES["roots"]:
@@ -888,10 +899,19 @@ def adopt_stage3_scene(sim, layout: Optional[Stage3Layout] = None
     left = agv_joints.get("leftMotor", -1)
     right = agv_joints.get("rightMotor", -1)
     if left < 0 or right < 0:
-        raise Stage3SceneError("pioneer p3dx 找不到 leftMotor/rightMotor")
+        raise StationSceneError("pioneer p3dx 找不到 leftMotor/rightMotor")
     scene.agv_root = agv
     scene.agv_left_wheel = left
     scene.agv_right_wheel = right
     belt = resolve_alias(sim, base.ALIASES["conveyor"], index=index)
     scene.conveyor_meta = _adopt_conveyor_meta(sim, belt)
     return scene
+
+
+# Temporary compatibility aliases; remove after all callers migrate to
+# StationScene / StationUnit / StationSceneError / adopt_station_scene
+# (tracked in the H module naming migration report).
+Stage3Scene = StationScene
+Stage3Unit = StationUnit
+Stage3SceneError = StationSceneError
+adopt_stage3_scene = adopt_station_scene

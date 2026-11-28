@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from flexible_factory.application.coordinator import Stage4Coordinator
+from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.scheduling import SCHEDULER_POLICY_VERSION
 from stage2_harness import drive, open_context, require_sim, write_evidence
 
@@ -36,7 +36,7 @@ def _compact_tasks(queue: dict) -> dict:
     return {**queue, "tasks": tasks}
 
 
-def _evidence(coordinator: Stage4Coordinator, result: dict) -> dict:
+def _evidence(coordinator: RunCoordinator, result: dict) -> dict:
     summary = coordinator.summary()
     process = summary.get("process_model") or {}
     recipe = (process.get("catalog") or {}).get("recipes") or []
@@ -74,7 +74,7 @@ def _evidence(coordinator: Stage4Coordinator, result: dict) -> dict:
 def test_full_flow_uses_scheduler_decisions_and_matches_baseline():
     require_sim()
     with open_context() as ctx:
-        coordinator = Stage4Coordinator(
+        coordinator = RunCoordinator(
             ctx.sim, ctx.scene, ctx.comp, scenario="full_flow",
             logger=ctx.logger)
         coordinator.start(coordinator._sim_time())

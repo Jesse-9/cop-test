@@ -127,7 +127,7 @@ def _patch(monkeypatch, *, collisions=None):
     monkeypatch.setattr(runtime_common, "CollisionRuntime", collisions or _Collisions)
     monkeypatch.setattr(runtime_common, "ConfigurationChecker", _Checker)
     monkeypatch.setattr(runtime_common, "LocalPlanner", _Planner)
-    monkeypatch.setattr(runtime_common, "Stage2Safety", _Safety)
+    monkeypatch.setattr(runtime_common, "MotionSafety", _Safety)
 
 
 def _view():
@@ -157,31 +157,39 @@ def _build(monkeypatch, *, fail_build=False, semantics=None, **overrides):
 
 def test_builders_reject_running_simulation():
     sim = _Sim()
-    with pytest.raises(runtime.Stage3RuntimeBuildError):
-        runtime.build_stage3_runtime(sim, scene=None, ik_by_unit={})
-    with pytest.raises(runtime.RuntimeBuildError):
+    with pytest.raises(runtime.StationRuntimeBuildError):
+        runtime.build_station_runtime(sim, scene=None, ik_by_unit={})
+    with pytest.raises(runtime.FlowRuntimeBuildError):
         runtime.build_v1_runtime(sim, scene=None, ik_by_unit={})
 
 
 def test_runtime_arm_reports_layer_specific_error():
-    stage3 = runtime_common.Stage3Runtime(
+    station = runtime_common.SessionRuntime(
         sim=None, scene=None, arms={},
-        build_error=runtime.Stage3RuntimeBuildError)
-    with pytest.raises(runtime.Stage3RuntimeBuildError):
-        stage3.arm("X")
+        build_error=runtime.StationRuntimeBuildError)
+    with pytest.raises(runtime.StationRuntimeBuildError):
+        station.arm("X")
 
-    stage4 = runtime.Stage4Runtime(
+    flow = runtime.FlowRuntime(
         sim=None, scene=None, arms={},
-        build_error=runtime.RuntimeBuildError)
-    with pytest.raises(runtime.RuntimeBuildError):
-        stage4.arm("X")
+        build_error=runtime.FlowRuntimeBuildError)
+    with pytest.raises(runtime.FlowRuntimeBuildError):
+        flow.arm("X")
 
 
 def test_runtime_dual_is_a_compatibility_shim():
     assert runtime_dual.build_stage3_runtime is runtime.build_stage3_runtime
+    assert runtime_dual.build_station_runtime is runtime.build_station_runtime
     assert runtime_dual.RuntimeBuildError is runtime.Stage3RuntimeBuildError
-    assert runtime.Stage3RuntimeBuildError.code == "STAGE3_RUNTIME"
-    assert runtime.RuntimeBuildError.code == "STAGE4_RUNTIME"
+    assert runtime.StationRuntimeBuildError.code == "STATION_RUNTIME"
+    assert runtime.FlowRuntimeBuildError.code == "FLOW_RUNTIME"
+    # 旧类名是同一实现的别名, 不是第二份实现.
+    assert runtime.Stage3RuntimeBuildError is runtime.StationRuntimeBuildError
+    assert runtime.RuntimeBuildError is runtime.FlowRuntimeBuildError
+    assert runtime.Stage4Runtime is runtime.FlowRuntime
+    assert runtime.build_stage3_runtime is runtime.build_station_runtime
+    assert runtime_common.Stage3Runtime is runtime_common.SessionRuntime
+    assert runtime_common.Stage3ArmRuntime is runtime_common.SessionArmRuntime
 
 
 def test_startup_summary_keeps_contract_order(monkeypatch):

@@ -29,13 +29,15 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .. import spec
+from ..modules import H_MODULE_IDS, module_metadata
 from ..util import (append_jsonl, check as _check, checks_ok,
                     diff_config, jsonable as _jsonable, read_json,
                     repo_root, set_readonly, sha256_file, stable_digest,
                     utc_now, write_json_atomic)
 
 SCHEMA_VERSION = spec.SCHEMA_VERSION
-SUPPORTED_SCHEMA_VERSIONS = frozenset({SCHEMA_VERSION})
+# 2.0 是 H 模块元数据之前的 manifest; 读取端继续支持, 新写入使用 2.1.
+SUPPORTED_SCHEMA_VERSIONS = frozenset({"2.0", SCHEMA_VERSION})
 PHASES = ("v1",)
 PROTECTED_PHASES = frozenset({"v1"})
 ARTIFACT_FILES = ("scene.ttt", "manifest.json", "validation.json",
@@ -309,6 +311,8 @@ def build_manifest(sim, scene, *, artifact_id: str,
         "artifact_id": artifact_id,
         "created_at": utc_now(),
         "source_phase": source_phase,
+        "module": module_metadata("h-scenarios", include_legacy=True),
+        "module_ids": list(H_MODULE_IDS),
         "protected": bool(protected),
         "parent_artifact": parent_artifact,
         "note": note,
@@ -372,6 +376,28 @@ def validate_manifest_schema(manifest: dict,
            str(manifest.get("source_phase")))
     _check(checks, "manifest_protected_bool",
            isinstance(manifest.get("protected"), bool))
+
+    # 2.1 起新 manifest 必须带 H 模块元数据; 2.0 旧工件按可选字段读取.
+    module = manifest.get("module")
+    if manifest.get("schema_version") == SCHEMA_VERSION:
+        _check(checks, "manifest_module_present", isinstance(module, dict),
+               f"type={type(module).__name__}")
+    if module is not None:
+        _check(checks, "manifest_module_is_object", isinstance(module, dict),
+               f"type={type(module).__name__}")
+        if isinstance(module, dict):
+            _check(checks, "manifest_module_id",
+                   module.get("module_id") in H_MODULE_IDS,
+                   f"module_id={module.get('module_id')!r}")
+            _check(checks, "manifest_module_naming_version",
+                   module.get("naming_version") == spec.MODULE_NAMING_VERSION,
+                   f"naming_version={module.get('naming_version')!r}")
+        module_ids = manifest.get("module_ids")
+        if module_ids is not None:
+            _check(checks, "manifest_module_ids",
+                   isinstance(module_ids, list)
+                   and all(item in H_MODULE_IDS for item in module_ids),
+                   f"module_ids={module_ids!r}")
 
     conf = manifest.get("config") or {}
     _check(checks, "manifest_config_digest",

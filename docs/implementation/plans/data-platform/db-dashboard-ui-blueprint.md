@@ -14,6 +14,10 @@ related:
 
 本文把[本地数据库仪表盘优化方案](db-dashboard-frontend-optimization.md)落实为页面分区和交互模板。目标是检查由 `tools/db_dashboard.py` 生成的 SQLite 快照；页面始终离线、只读、自包含。不得把筛选/切换设计成会访问数据库或仿真服务的实时功能。
 
+代码边界仍是 `tools/db_dashboard.py` + `tools/db_dashboard_template.html`，不代表
+`H-frontend` Python 包已经存在。生成器只读检查 persistence 管理的数据并输出静态页面；
+本蓝图只定义该页面，不建立新的 API、运行时模块或仿真依赖。
+
 ## 页面全局骨架
 
 ```text

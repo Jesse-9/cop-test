@@ -24,15 +24,31 @@ from . import config_base as base
 # 契约、控制器与版本
 # ═══════════════════════════════════════════════════════════════
 
-STAGE3_CONTRACT_VERSION = "stage3_contract_20261025_v1"
-STAGE3_CONTROLLER_ID = "stage3.unit_controller.Stage3UnitController"
-STAGE3_COORDINATOR_ID = "stage3.coordinator.Stage3Coordinator"
-STAGE3_RUNNER_ID = "stage3.run.run_loaded_scene_stage3"
-STAGE3_PHASE = "stage3"
-STAGE3_SCENE_BUILDER_VERSION = "stage3_scene_20261025"
-STAGE3_TASK_FLOW_VERSION = "stage3_taskflow_20261025"
-STAGE3_RESOURCE_POLICY_VERSION = "stage3_resources_20261025"
-STAGE3_AGV_ROUTE_VERSION = "stage3_agv_route_20261025"
+# 规范名称: 双站层 (H-simulation 的 station profile) 的稳定契约与版本.
+# 这些常量是 config_digest 的排除项 (见 simulation/contract.py); 旧名
+# STAGE3_* 保留用于历史工件和测试兼容.
+STATION_CONTRACT_VERSION = "stage3_contract_20261025_v1"
+# 冻结的工件/诊断契约 ID: 有意保留历史类名, 新代码用类名
+# StationUnitController, 但该字符串参与历史记录兼容.
+STATION_CONTROLLER_ID = "stage3.unit_controller.Stage3UnitController"
+STATION_COORDINATOR_ID = "stage3.coordinator.Stage3Coordinator"
+STATION_RUNNER_ID = "stage3.run.run_loaded_scene_stage3"
+STATION_PHASE = "stage3"
+STATION_SCENE_BUILDER_VERSION = "stage3_scene_20261025"
+STATION_TASK_FLOW_VERSION = "stage3_taskflow_20261025"
+STATION_RESOURCE_POLICY_VERSION = "stage3_resources_20261025"
+STATION_AGV_ROUTE_VERSION = "stage3_agv_route_20261025"
+
+# 旧阶段标签兼容别名; 新代码使用上面的规范名.
+STAGE3_CONTRACT_VERSION = STATION_CONTRACT_VERSION
+STAGE3_CONTROLLER_ID = STATION_CONTROLLER_ID
+STAGE3_COORDINATOR_ID = STATION_COORDINATOR_ID
+STAGE3_RUNNER_ID = STATION_RUNNER_ID
+STAGE3_PHASE = STATION_PHASE
+STAGE3_SCENE_BUILDER_VERSION = STATION_SCENE_BUILDER_VERSION
+STAGE3_TASK_FLOW_VERSION = STATION_TASK_FLOW_VERSION
+STAGE3_RESOURCE_POLICY_VERSION = STATION_RESOURCE_POLICY_VERSION
+STAGE3_AGV_ROUTE_VERSION = STATION_AGV_ROUTE_VERSION
 
 # 会话资源前缀: 与阶段二一致, 保存后的工件不得包含这些对象.
 SESSION_RESOURCE_PREFIX = "Shadow_"
@@ -41,7 +57,9 @@ SESSION_RESOURCE_PREFIX = "Shadow_"
 # 布局: L2_MIRROR
 # ═══════════════════════════════════════════════════════════════
 
-STAGE3_LAYOUT_NAME = "L2_MIRROR"
+STATION_LAYOUT_NAME = "L2_MIRROR"
+# 旧阶段标签兼容别名; 新代码使用 STATION_LAYOUT_NAME.
+STAGE3_LAYOUT_NAME = STATION_LAYOUT_NAME
 
 # A 单元沿用阶段一/二 L1_S1 的机械臂、岛体与置物台坐标, 不在此重复定义;
 # 只有 AGV dock A 因 AGV 初始朝向改为 -Y 而向传送带方向内移 0.05 m,
@@ -241,22 +259,26 @@ SCENARIO_BLOCKED = "blocked"
 SCENARIO_UNSTABLE_UNLOAD = "unstable_unload"
 SCENARIO_ROUTE_BASELINE = "route_baseline"
 
-STAGE3_SCENARIOS = (
+STATION_SCENARIOS = (
     SCENARIO_CLOSED_LOOP,
     SCENARIO_CONTENTION,
     SCENARIO_BLOCKED,
     SCENARIO_UNSTABLE_UNLOAD,
     SCENARIO_ROUTE_BASELINE,
 )
+# 旧阶段标签兼容别名; 新代码使用 STATION_SCENARIOS.
+STAGE3_SCENARIOS = STATION_SCENARIOS
 
 FAULT_NONE = "none"
 FAULT_AGV_BLOCKED = "agv_blocked"
 FAULT_UNSTABLE_UNLOAD = "unstable_unload"
-STAGE3_FAULT_CHOICES = (
+STATION_FAULT_CHOICES = (
     FAULT_NONE,
     FAULT_AGV_BLOCKED,
     FAULT_UNSTABLE_UNLOAD,
 )
+# 旧阶段标签兼容别名; 新代码使用 STATION_FAULT_CHOICES.
+STAGE3_FAULT_CHOICES = STATION_FAULT_CHOICES
 
 SCENARIO_FAULT = {
     SCENARIO_CLOSED_LOOP: FAULT_NONE,

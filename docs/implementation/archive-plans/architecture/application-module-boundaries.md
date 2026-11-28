@@ -1,7 +1,7 @@
 ---
 title: 应用编排模块边界整理规划
 type: plan
-status: proposed
+status: implemented
 created: 2026-11-26
 updated: 2026-11-27
 scope: src/flexible_factory/application 与跨层依赖
@@ -9,9 +9,15 @@ related:
   - ../../governance/v2-readiness-assessment.md
   - ../../../../PROJECT_ENGINEERING_REFERENCE.md
   - ../../reports/simulation/v1-simulation-code-optimization.md
+  - ../../reports/architecture/v1-application-module-boundaries.md
 ---
 
 # 应用编排模块边界整理规划
+
+> 实施结果见
+> [应用编排模块边界整理实施报告](../../reports/architecture/v1-application-module-boundaries.md)。
+> 本轮完成 WP0–WP4 的选定最小迁移单元；`SimulationGateway`、`bootstrap`、
+> `use_cases` 等目标方向未实施，边界和原因以报告为准。
 
 ## 目标与判断
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from flexible_factory.application.coordinator import (ControllerRecord,
-                                                     Stage4Coordinator)
+                                                     RunCoordinator)
 from flexible_factory.domain.default_process import default_catalog
 from flexible_factory.domain.tasks import make_task_from_operation
 from flexible_factory.simulation.execution import (ExecutionReport,
@@ -23,7 +23,7 @@ OPERATION = CATALOG.operation("housing_direct_A")
 
 
 class _Scene:
-    stage4_layout = default_layout()
+    flow_layout = default_layout()
 
     def unit(self, unit_id: str):
         return SimpleNamespace(spec=SimpleNamespace(
@@ -99,16 +99,16 @@ class _StubAgvExecutor:
         self.pre_ticks += 1
 
 
-def _coordinator() -> Stage4Coordinator:
+def _coordinator() -> RunCoordinator:
     comp = {key: None for key in (
         "materials", "flow", "agv", "runtime", "ik", "suction",
         "conveyor")}
     comp["flow"] = _Flow()
     comp["materials"] = _Materials()
-    return Stage4Coordinator(None, _Scene(), comp)
+    return RunCoordinator(None, _Scene(), comp)
 
 
-def _running_task(coordinator: Stage4Coordinator, uid: int = 1):
+def _running_task(coordinator: RunCoordinator, uid: int = 1):
     task = make_task_from_operation(OPERATION, uid)
     coordinator.queue.submit(task, 0.0)
     coordinator.queue.start(task.task_id, 0.0)

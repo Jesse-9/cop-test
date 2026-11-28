@@ -29,7 +29,7 @@ from ..persistence.service import load_catalog
 from ..persistence.service import publish_release as _publish_release
 from ..persistence.service import release_status, stage_catalog
 from ..persistence.service import verify_database
-from ..simulation.device_binding import device_bindings
+from ..simulation.device_binding import device_bindings, validate_bindings
 
 # 资源语义分类: 显式维护, 不按 ID 前缀推断. RESOURCE_ORDER/ROLES 变化时
 # 同步更新; 缺失或多余条目会在装配 seed 时拒绝.
@@ -97,12 +97,20 @@ def resource_records() -> tuple[ResourceRecord, ...]:
 def scene_binding_records(
         catalog: Optional[ProcessCatalog] = None, *,
         scene_id: str = spec.LAYOUT_NAME,
-        contract_version: str = spec.SCENE_CONTRACT_VERSION) -> \
+        contract_version: str = spec.SCENE_CONTRACT_VERSION,
+        removed_device_ids=()) -> \
         tuple[SceneBindingRecord, ...]:
     catalog = catalog or default_catalog()
+    removed = frozenset(str(value) for value in removed_device_ids)
     device_ids = {device.id for device in catalog.devices}
+    still_present = sorted(removed & device_ids)
+    if still_present:
+        raise CatalogIntegrityError(
+            f"删除设备 {still_present!r} 仍存在于目录中")
     rows: list[SceneBindingRecord] = []
     for binding in device_bindings():
+        if binding.device_id in removed:
+            continue
         if binding.device_id not in device_ids:
             raise CatalogIntegrityError(
                 f"场景绑定 {binding.device_id!r} 不在设备目录中")
@@ -175,6 +183,33 @@ def runtime_catalog(database: CatalogDatabase,
     return database_catalog
 
 
+def validate_scenario_catalog(
+        catalog: ProcessCatalog, *, removed_device_ids=()) -> dict:
+    """扩展场景的启动前目录/绑定预检 (不启动 CoppeliaSim).
+
+    ``removed_device_ids`` 是场景显式删除的设备实例; 它们必须已从
+    ``catalog.devices`` 移除, 否则报告错误. 每个仍被工序引用的已删除设备
+    只在还有其它可用候选时被允许; 全部候选都被删除时报告
+    ``缺少可用候选设备``. 默认空集合与生产目录的严格校验完全一致.
+
+    返回可序列化报告, 不修改目录或静态绑定表; 统一 runner 仍使用
+    ``RunCoordinator`` 和唯一 ``sim.step()``.
+    """
+    removed = tuple(sorted({str(value) for value in removed_device_ids}))
+    catalog_report = catalog.validate_report(
+        optional_missing_devices=removed)
+    binding_report = validate_bindings(
+        catalog, removed_device_ids=removed)
+    return {
+        "ok": bool(catalog_report["ok"] and binding_report["ok"]),
+        "policy_version": spec.SCENARIO_EXTENSION_POLICY_VERSION,
+        "removed_device_ids": list(removed),
+        "catalog": catalog_report,
+        "bindings": binding_report,
+        "errors": [*catalog_report["errors"], *binding_report["errors"]],
+    }
+
+
 def catalog_status(database: CatalogDatabase,
                    release_id: Optional[str] = None) -> dict:
     return release_status(database, release_id)
@@ -192,6 +227,6 @@ def catalog_verify(database: CatalogDatabase,
 __all__ = [
     "material_type_records", "resource_records", "scene_binding_records",
     "default_seed", "default_release_id", "stage_default_catalog",
-    "shadow_compare", "runtime_catalog", "catalog_status", "catalog_verify",
-    "publish_release",
+    "shadow_compare", "runtime_catalog", "validate_scenario_catalog",
+    "catalog_status", "catalog_verify", "publish_release",
 ]

@@ -1,7 +1,7 @@
 """tasks.py — v1 UFLOW 多岛任务状态、优先级与去重 (06-16 §F4-4, 06-19 §1B).
 
 任务只按物料 UID、工位和物流边追踪; 不使用对象 alias 或屏幕位置推断完成.
-每个 :class:`Stage4Task` 持有一个
+每个 :class:`OperationTask` 持有一个
 :class:`~flexible_factory.domain.operation_runtime.OperationInstance`, 状态/
 时间/证据/资源只存储在实例中; 任务上的同名字段是兼容代理, 不再维护第二份可
 独立修改的状态. 阶段 4 起, recipe-backed 任务的生命周期 setter 与
@@ -28,15 +28,15 @@ from .operation_runtime import (OperationInstance, TaskStatus,
                                 legacy_task_fields)
 from .process_model import OperationTemplate
 
-__all__ = ["OperationInstance", "Stage4Task", "TaskError", "TaskQueue",
-           "TaskStatus", "make_task", "make_task_from_operation"]
+__all__ = ["OperationInstance", "OperationTask", "Stage4Task", "TaskError",
+           "TaskQueue", "TaskStatus", "make_task", "make_task_from_operation"]
 
 
 class TaskError(RuntimeError):
-    code = "STAGE4_TASK"
+    code = "OPERATION_TASK"
 
 
-class Stage4Task:
+class OperationTask:
     """旧任务字段的只读/受控视图; 运行时真相在 ``self.operation``."""
 
     def __init__(self, task_id: str, kind: str, uid: int, source: str,
@@ -71,7 +71,7 @@ class Stage4Task:
             resources=list(resources or []), upgraded=bool(upgraded))
 
     @classmethod
-    def from_operation(cls, instance: OperationInstance) -> "Stage4Task":
+    def from_operation(cls, instance: OperationInstance) -> "OperationTask":
         """代理已有运行时实例; 不复制字段, 也不新建第二个实例."""
         task = cls.__new__(cls)
         task.task_id = instance.task_id or instance.instance_id
@@ -305,12 +305,12 @@ class Stage4Task:
 
 def make_task(kind: str, uid: int, *, source: str, destination: str,
               dock: str = "", device: str = "",
-              sim_time: float = 0.0) -> Stage4Task:
+              sim_time: float = 0.0) -> OperationTask:
     """旧入口: 只用于空载调机/兼容测试; 工艺任务使用模板工厂."""
     if kind not in cfg.TASK_KINDS:
         raise TaskError(f"未知任务类型: {kind!r}")
     task_id = f"{kind}_uid{int(uid)}"
-    return Stage4Task(
+    return OperationTask(
         task_id=task_id, kind=kind, uid=int(uid), source=str(source),
         destination=str(destination), dock=str(dock), device=str(device),
         priority=int(cfg.TASK_PRIORITY.get(kind, 1)),
@@ -324,7 +324,7 @@ def make_task_from_operation(template: OperationTemplate, uid: int,
                              source: Optional[str] = None,
                              destination: Optional[str] = None,
                              instance: Optional[OperationInstance] = None
-                             ) -> Stage4Task:
+                             ) -> OperationTask:
     """按工艺模板创建执行任务.
 
     给定 ``instance`` 时只做投影 (阶段 3 的配方工序), 不新建实例; 未给定时
@@ -332,17 +332,17 @@ def make_task_from_operation(template: OperationTemplate, uid: int,
     """
     if template.executor_kind == "logic":
         raise TaskError(
-            f"逻辑合流工序 {template.id!r} 不创建 Stage4Task")
+            f"逻辑合流工序 {template.id!r} 不创建 OperationTask")
     if instance is not None:
         if instance.template_id != template.id:
             raise TaskError(
                 f"实例 {instance.instance_id!r} 属于模板 "
                 f"{instance.template_id!r}, 不是 {template.id!r}")
-        return Stage4Task.from_operation(instance)
+        return OperationTask.from_operation(instance)
     fields = legacy_task_fields(template)
     src = source if source is not None else fields["source"]
     dst = destination if destination is not None else fields["destination"]
-    return Stage4Task(
+    return OperationTask(
         task_id=f"{template.kind}_uid{int(uid)}",
         kind=template.kind, uid=int(uid), source=src, destination=dst,
         dock=fields["dock"], device=fields["device"],
@@ -357,14 +357,14 @@ class TaskQueue:
                  catalog=None) -> None:
         self.capacity = int(capacity)
         self.catalog = catalog
-        self.tasks: dict[str, Stage4Task] = {}
+        self.tasks: dict[str, OperationTask] = {}
         self.order: list[str] = []
         self.rejections: list[dict] = []
         self._serial = 0
 
     # ── 提交 ────────────────────────────────────────────────
 
-    def submit(self, task: Stage4Task, sim_time: float = 0.0
+    def submit(self, task: OperationTask, sim_time: float = 0.0
                ) -> tuple[bool, str]:
         if len(self.tasks) >= self.capacity:
             reason = f"队列已满 ({self.capacity})"
@@ -388,7 +388,7 @@ class TaskQueue:
         self._serial += 1
         return self._serial
 
-    def _reject(self, task: Stage4Task, sim_time: float,
+    def _reject(self, task: OperationTask, sim_time: float,
                 reason: str) -> None:
         self.rejections.append({
             "sim_time": round(float(sim_time), 4),
@@ -400,14 +400,14 @@ class TaskQueue:
 
     # ── 查询 ────────────────────────────────────────────────
 
-    def get(self, task_id: str) -> Optional[Stage4Task]:
+    def get(self, task_id: str) -> Optional[OperationTask]:
         return self.tasks.get(task_id)
 
-    def by_kind(self, kind: str) -> list[Stage4Task]:
+    def by_kind(self, kind: str) -> list[OperationTask]:
         return [self.tasks[tid] for tid in self.order
                 if self.tasks[tid].kind == kind]
 
-    def pending_transports(self, sim_time: float) -> list[Stage4Task]:
+    def pending_transports(self, sim_time: float) -> list[OperationTask]:
         rows = [task for task in self.tasks.values()
                 if task.is_transport()
                 and task.status in (TaskStatus.PENDING, TaskStatus.WAITING)]
@@ -416,10 +416,10 @@ class TaskQueue:
             task.task_id))
         return rows
 
-    def all(self) -> list[Stage4Task]:
+    def all(self) -> list[OperationTask]:
         return [self.tasks[tid] for tid in self.order]
 
-    def active(self) -> list[Stage4Task]:
+    def active(self) -> list[OperationTask]:
         return [task for task in self.tasks.values() if task.status.active]
 
     def finished(self) -> bool:
@@ -440,14 +440,14 @@ class TaskQueue:
     # ── 状态转换 ────────────────────────────────────────────
 
     @staticmethod
-    def _require_legacy(task: Stage4Task) -> None:
+    def _require_legacy(task: OperationTask) -> None:
         """队列迁移只服务非配方任务; runtime-backed 必须走 OperationRuntime."""
         if task.runtime_backed:
             raise TaskError(
                 f"{task.task_id}: runtime-backed 任务不能经 TaskQueue 改写; "
                 f"必须经 OperationRuntime 更新")
 
-    def start(self, task_id: str, sim_time: float) -> Stage4Task:
+    def start(self, task_id: str, sim_time: float) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         if task.status not in (TaskStatus.PENDING, TaskStatus.WAITING):
@@ -459,7 +459,7 @@ class TaskQueue:
         task.waiting_since = None
         return task
 
-    def wait(self, task_id: str, sim_time: float, reason: str) -> Stage4Task:
+    def wait(self, task_id: str, sim_time: float, reason: str) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         if task.status not in (TaskStatus.PENDING, TaskStatus.WAITING):
@@ -472,14 +472,14 @@ class TaskQueue:
             "sim_time": round(float(sim_time), 4), "reason": reason})
         return task
 
-    def set_phase(self, task_id: str, phase: str) -> Stage4Task:
+    def set_phase(self, task_id: str, phase: str) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         task.phase = str(phase)
         return task
 
     def block(self, task_id: str, sim_time: float,
-              reason: str) -> Stage4Task:
+              reason: str) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         if task.status.terminal:
@@ -492,7 +492,7 @@ class TaskQueue:
         return task
 
     def unblock(self, task_id: str, sim_time: float,
-                reason: str) -> Stage4Task:
+                reason: str) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         if task.status is not TaskStatus.BLOCKED:
@@ -505,7 +505,7 @@ class TaskQueue:
         return task
 
     def done(self, task_id: str, sim_time: float,
-             evidence: Optional[dict] = None) -> Stage4Task:
+             evidence: Optional[dict] = None) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         if task.status is TaskStatus.FAILED:
@@ -518,7 +518,7 @@ class TaskQueue:
         return task
 
     def fail(self, task_id: str, sim_time: float, reason: str,
-             evidence: Optional[dict] = None) -> Stage4Task:
+             evidence: Optional[dict] = None) -> OperationTask:
         task = self._require(task_id)
         self._require_legacy(task)
         if task.status is TaskStatus.DONE:
@@ -531,7 +531,7 @@ class TaskQueue:
             task.evidence.update(evidence)
         return task
 
-    def _require(self, task_id: str) -> Stage4Task:
+    def _require(self, task_id: str) -> OperationTask:
         task = self.tasks.get(task_id)
         if task is None:
             raise TaskError(f"未知任务: {task_id}")
@@ -557,3 +557,8 @@ class TaskQueue:
             "any_failed": self.any_failed(),
             "any_blocked": self.any_blocked(),
         }
+
+
+# Temporary compatibility alias; remove after all callers migrate to
+# OperationTask (tracked in the H module naming migration report).
+Stage4Task = OperationTask
