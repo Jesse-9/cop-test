@@ -6,7 +6,7 @@ tags:
   - 类别/基础知识
   - 难度/初级
 created: 2026-10-26
-updated: 2026-11-14
+updated: 2026-11-24
 status: published
 sim_version: "4.10+"
 ---
@@ -107,6 +107,11 @@ manifest 或用 GUI 覆盖 `scene.ttt`。
 
     docs/scene_artifacts/experiments/assembly-mvp/v1/current.json
 
+当前指针指向 `v1/L5_UFLOW/v002_20261121_152334`（2026-11-21 按当前
+`v1_process_20261117a` config 重建）；历史 `v001_20261114_120734` 保留，
+但其旧 config digest 会被当前 `order start` 的启动前只读校验拒绝。
+该实验工件不包含 `Cart2`，MVP 订单使用 `single`。
+
 构建（需要 CoppeliaSim + ZMQ；先确认当前 GUI 没有未保存改动）：
 
     flexible-factory build --parent docs/scene_artifacts/stage3/L2_MIRROR/v008_20261029_112305 --profile assembly_mvp --artifact-root docs/scene_artifacts/experiments/assembly-mvp --save
@@ -125,7 +130,7 @@ manifest 或用 GUI 覆盖 `scene.ttt`。
 `order start` 都重新加载实验工件，不复用上一笔的输入/成品。首版不验证
 多订单并发、工位互斥、真实抓取或装配质量。
 
-## 订单 DAG（阶段 1–6）
+## 订单 DAG（阶段 1–9）
 
 自建订单把工序模板组合成声明式 DAG，经同一 validator/compiler 编译后在
 `L5_UFLOW` 中执行。阶段 1–5 已实现契约、编译、局部失败隔离、版本化持久化、
@@ -133,13 +138,32 @@ manifest 或用 GUI 覆盖 `scene.ttt`。
 完成手工 UI 订单、planner UI 订单、物理动作前 NODE 拒绝和真实安全锁存
 GLOBAL 停止验收，见
 [阶段 6 实施报告](../../implementation/reports/order-orchestration/v1-order-dag-phase-06-simulation-acceptance.md)。
+阶段 7 已把 `single/dual` 车队作为**运行选项**接入订单 API/worker/coordinator
+和启动 UI：`dual` 下 `agv_1` 负责壳体 B→A 物流、`cart_2` 负责支架 D→E 物流；
+该选项不写入不可变订单版本或 DAG digest。`v005` 上 single 回归、dual 手工订单、
+dual planner 订单和真实 UI 双车启动已在 CoppeliaSim 限定验收中通过；路线并行、
+planner UI 启动仍未验证，见
+[阶段 7 实施报告](../../implementation/reports/order-orchestration/v1-order-dag-phase-07-dual-fleet.md)。
+阶段 9 让订单工作台按**实际工件 manifest** 发现场景 profile 能力：
+`/api/templates?artifact_id=...` 返回 `scene_profile`、目标/入口物料、模板和
+区域；`full_flow` 工件只提供 v1 五岛模板，`assembly_mvp` 工件同时提供 v1
+底图和两个直接来料装配模板。planner 支持 `scene_profile` 与已登记的
+`mvp_pair_assembly` 直接来料 join；保存的订单在启动时按工件 profile 再次
+校验，跨 profile 订单返回 422 且不产生 run。2026-11-21 已在 CoppeliaSim
+4.10 上完成 full_flow 直达/绕行和 MVP 压缩机/法兰四个 UI run，父子 UID
+均 `[1,2]`；本次 full_flow 因 single E 臂 AGV 托盘对位问题使用 dual，
+MVP 实验工件已按当前 config 重建为 `v002_20261121_152334`。见
+[阶段 9 实施报告](../../implementation/reports/order-orchestration/v1-order-dag-phase-09-scene-profile-order-catalog.md)。
 本轮只准入 `NODE_PRECHECK_REJECTED`；真实 Arm/AGV 运动错误、连接断开等
 未验证类型仍是 GLOBAL，不能把纯逻辑或本报告范围外结果当作实机能力。
 
 订单 JSON 只允许 `order_id/version/scene_id/target/inputs/nodes/edges/source`
 字段；节点只引用已登记 `template_id`，边只引用端口 identity，不接受 Python/
 Lua 代码、CoppeliaSim 句柄或未登记执行器。示例见
-`tests/order_fixtures.py` 的 `full_flow_order()`。
+`tests/order_fixtures.py` 的 `full_flow_order()` 和
+`docs/implementation/reference/production-flow/assembly-mvp/` 的两份 MVP
+订单 fixture。`scene_id` 只标识仿真布局（`L5_UFLOW`），不等于工件 profile；
+profile 由启动工件的 manifest 决定。
 
 CLI（不需要 CoppeliaSim 的校验/预览/版本命令）：
 
@@ -152,27 +176,42 @@ CLI（不需要 CoppeliaSim 的校验/预览/版本命令）：
 运行（需要 CoppeliaSim + ZMQ 23000；`start` 在当前进程同步执行）：
 
     flexible-factory order start --order-id <id> --version 1 \
-        --artifact-id current --time 700 --run-records on
+        --artifact-id current --time 700 --run-records on \
+        --transport-fleet single
     flexible-factory order status --run-id <run_id> --db var/catalog/catalog.db
     flexible-factory order nodes  --run-id <run_id> --db var/catalog/catalog.db
     flexible-factory order events --run-id <run_id> --db var/catalog/catalog.db
     flexible-factory order stop   --run-id <run_id> --db var/catalog/catalog.db
 
+    # 双车运行: 工件必须包含 Cart2 / Cart2_Tray (当前 v005)
+    flexible-factory order start --order-id <id> --version 1 \
+        --artifact-id v1/L5_UFLOW/v005_20261117_110924 \
+        --transport-fleet dual
+
+    # 可选路径复用 (仅五臂 PLACING; v005 已有记录)
+    flexible-factory order start --order-id <id> --version 1 \
+        --artifact-id v1/L5_UFLOW/v005_20261117_110924 \
+        --path-reuse CACHE_THEN_PLAN
+
 HTTP 服务（worker 独占 CoppeliaSim stepping；默认只绑定 127.0.0.1）：
 
     flexible-factory api serve --host 127.0.0.1 --port 8080 \
         --sim-host localhost --sim-port 23000 \
-        --artifact-id current --run-records on
+        --artifact-id current --run-records on \
+        --path-reuse off --path-library-root docs/path_library
 
     GET  /api/health
-    GET  /api/templates
+    GET  /api/templates?artifact_id={ref}
+    GET  /api/order-variants?artifact_id={ref}&scope={scope}&target={item}
+    POST /api/order-variants/{variant_id}/orders
+    GET  /api/fleet?artifact_id={ref}
     GET/POST /api/orders
     GET  /api/orders/{order_id}
     GET/POST /api/orders/{order_id}/versions
     GET  /api/orders/{order_id}/versions/{version}
     POST /api/planner/plan
     POST /api/planner/drafts
-    POST /api/orders/preview
+    POST /api/orders/preview?artifact_id={ref}
     POST /api/orders/{order_id}/versions/{version}/preview
     POST /api/orders/{order_id}/versions/{version}/start
     GET  /api/orders/{order_id}/runs
@@ -184,6 +223,27 @@ HTTP 服务（worker 独占 CoppeliaSim stepping；默认只绑定 127.0.0.1）�
 - 创建/保存版本只做 JSON 字段校验；DAG 结构在预览和启动时由后端 validator/
   compiler 拒绝并返回定位诊断。`start` 绑定不可变版本、静态定义版本和具体
   场景包；`current` 会在服务端解析为具体的 `artifact_id`。
+- `/api/templates` 未带 `artifact_id` 时使用服务默认工件（`api serve
+  --artifact-id`，CLI 通常为 `current`）。响应中的 `profile_source` 为
+  `manifest`/`default`/`unbound`；`unbound` 只在服务未配置工件仓库时出现，
+  表示目录未绑定任何工件，不是“所有工件都可运行”。未知工件引用返回 422。
+- `/api/orders/preview` 可带 `artifact_id` 提前按目标工件 profile 校验；
+  未带时使用服务默认工件。`start` 仍以实际启动工件的 manifest 为权威，
+  跨 profile 的模板/目标/投料/区域返回 422 且不产生 run 记录。
+- `start` 可选 `transport_fleet`（`single` 缺省 / `dual`）。该值是**运行配置**，
+  不修改订单版本与 DAG digest；未知值在创建 run 前拒绝。`dual` 启动前检查
+  工件 manifest 必须含 `Cart2`、`Cart2_Tray`，目录必须登记 `cart_2`，否则
+  返回 422 且不产生 run 记录。
+- `start` 可选 `path_reuse`（`off` / `PLAN_ONLY` / `CACHE_ONLY` /
+  `CACHE_THEN_PLAN`）。优先级为请求 body > `api serve --path-reuse` >
+  `off`；前端启动对话框默认 `CACHE_THEN_PLAN`。该值同样是运行配置，不写入
+  订单版本或 DAG digest；未知值返回 422 且不产生 run 记录。路径库根目录
+  只由 `api serve --path-library-root` 配置，客户端不能提交路径。
+- 双车固定分工：`agv_1` 承运壳体 B→A 相关物流，`cart_2` 承运支架 D→E 相关
+  物流。运行记录/状态/报告返回实际生效的 `transport_fleet`、
+  `fleet_policy_version`、车辆分工和每个运输实例选中的车辆。路线资源仍按
+  “全部 dock + 直道”全有或全无锁定，因此两条路线互斥；双车当前提供分工与
+  能力可用，不声明并行提速，路线锁缩窄需单独冲突验收。
 - 订单版本只能追加；数据库触发器禁止原地 UPDATE。运行开始后修改编排必须
   创建新版本。
 - `api serve --host/--port` 只绑定本地 HTTP API；仿真 worker 通过
@@ -198,9 +258,10 @@ HTTP 服务（worker 独占 CoppeliaSim stepping；默认只绑定 127.0.0.1）�
   隔离；真实 ArmExecutor/AgvExecutor 目前不产生该 code，纯逻辑测试不构成
   物理准入。安全锁存、仿真基础设施、共享资源和未知异常一律 GLOBAL。真实
   运动错误的 NODE 准入需 focused 证据，未验证类型保持 GLOBAL。
-- 静态定义版本已升至 `v1_process_20261114a`。旧 release 需重新
+- 静态定义版本已升至 `v1_process_20261117a`。旧 release 需重新
   `catalog import/publish` 后才能作为 `--catalog-source db` 使用；订单表由
-  `0005_orders` 迁移创建。
+  `0005_orders` 迁移创建，`0007_order_run_fleet` 为运行记录增加车队模式与
+  策略版本列（历史行回填 `single`）。
 - API 首期没有认证/TLS，不得直接暴露到非本机网络。
 
 ### 自主规划（阶段 4）
@@ -217,6 +278,7 @@ planner 根据目标物料/数量和可用投料，确定性地选择已登记�
     {"item_type": "RAW_A", "quantity": 1},
     {"item_type": "RAW_D", "quantity": 1}
   ],
+  "scene_profile": "full_flow",
   "order_id": "planner-draft",
   "order_version": 1
 }
@@ -228,10 +290,41 @@ planner 根据目标物料/数量和可用投料，确定性地选择已登记�
     # 规划并保存为 source=planner 的普通不可变订单版本
     flexible-factory order plan --file planner.json --save --note "golden"
 
-可选字段：`scene_id`、`allowed_template_ids`、`allowed_device_ids`、
-`preferred_route_ids`、`allow_high_risk`、`max_candidates`、`max_depth`、
-`max_nodes`、`policy_version`。首期 `allow_high_risk` 没有目录风险元数据，
-不改变候选集合。
+    # 在 assembly_mvp 工件上规划压缩机和法兰直接来料订单
+    flexible-factory order plan --file mvp_compressor.json \
+        --scene-profile assembly_mvp --save
+    flexible-factory order plan --file mvp_flange.json \
+        --scene-profile assembly_mvp --save
+
+    # 使用双车假设规划；车队假设不满足的路线默认只降权
+    flexible-factory order plan --file planner.json --transport-fleet dual
+    # 严格模式：车队假设不满足的路线直接拒绝
+    flexible-factory order plan --file planner.json --transport-fleet dual --strict-fleet
+    # 可选：离散事件 ETA 对同优先级候选排序（非物理验收）
+    flexible-factory order plan --file planner.json --fleet-eta-ranking
+
+可选字段：`scene_id`、`scene_profile`、`allowed_template_ids`、
+`allowed_device_ids`、`preferred_route_ids`、`allow_high_risk`、
+`max_candidates`、`max_depth`、`max_nodes`、`policy_version`、
+`transport_fleet`、`fleet_assumptions`、`strict_fleet`、
+`fleet_eta_ranking`。首期 `allow_high_risk` 没有目录风险元数据，不改变
+候选集合。
+
+`scene_profile` 取 `full_flow`（缺省）或 `assembly_mvp`；它只过滤 planner
+可见的静态模板。`assembly_mvp` 下 planner 可把
+`mvp_compressor_assembly`/`mvp_flange_assembly` 的两个端口直接物化为
+`OrderInput`（带 `node_id`/`port_id`，无虚构 route/前驱）。`full_flow`
+下目标 `COMPRESSOR_ASSY`/`FLANGE_ASSY` 会返回
+`PLANNER_TARGET_PROFILE_MISMATCH`；登记的 MVP join 模板会以
+`PLANNER_TEMPLATE_PROFILE_EXCLUDED` warning 记录。项目不为任意直接输入
+join 提供配方语言。
+
+planner 的车队字段只作为**规划假设**：`transport_fleet` 取
+`single`/`dual`，`fleet_assumptions.available_vehicle_ids` 是静态可用车辆
+集合（不是实时状态）。结果 `explanation.fleet_context` 记录模式、固定分工、
+路线车辆映射和假设；DAG 与 `OrderSpec` 不因假设改变。启动订单时仍独立
+选择运行模式；若 planner 假设与实际运行模式不一致，运行报告输出
+`fleet.planner_assumption_mismatch=true`，仍按实际模式派工。
 
 HTTP：
 
@@ -240,10 +333,39 @@ HTTP：
 
 planner 只建模静态工艺图和投料数量；设备健康、节拍、实时资源、AGV 排队、
 几何可达性、碰撞和运动可行性仍需运行期/阶段 6 验收。无解时
-`first_blocking_category` 给出 policy/scene/target/template/device/join/
-input/search_limit/compile 中最先阻断的类别。
+`first_blocking_category` 给出 policy/scene/profile/target/template/device/
+join/input/search_limit/compile 中最先阻断的类别。
 
-### 前端订单工作台（阶段 5）
+### 订单方案目录（阶段 10）
+
+订单工作台内置 15 个只读 `OrderVariant`：7 个完整路线（两个 FINAL、两个
+`SEMI_CE`、一个 `PART_DE`、两个 MVP）和 8 个工序前缀/运输变体（A、A+C、
+B、B+BA、B+BA+A、绕行 A+C、D、D+DE）。每个方案标注
+`production`/`intermediate`/`transit` 和
+`real_run`/`planner_test`/`compiler_only`；前缀/运输变体只表示编译通过，
+不是实机验收。
+
+    GET  /api/order-variants?artifact_id=current
+    POST /api/order-variants/final_direct_kit/orders \
+         -d '{"order_id":"variant-direct-1","quantity":1}'
+
+- 创建只保存普通 `source=manual` 订单版本，`note="variant:<id>"`，不自动
+  启动仿真；启动仍由订单详情对话框选择工件和 `single/dual`。
+- 无 DB 表/列迁移、无 DB 可编辑方案、无新增 `OrderSource`；订单
+  `OrderSpec`/DAG digest/compiler/validator 不变。
+- 方案目录按当前工件 profile 过滤：`v005` 显示 13 个 full-flow 方案，
+  `v002` 显示全部 15 个；MVP 方案不会出现在 full-flow 工件列表。
+- 车队只是展示提示，不写入订单。只有 `final_alt_kit` + v005 + `dual`
+  同时使用 `agv_1`（B→A）和 `cart_2`（D→E）载货；`final_direct_kit`
+  `dual` 只用 `cart_2`，`single` 只用 `agv_1`；MVP 不使用 AGV。
+- 前缀/运输变体（例如 `semi_ac_direct_a`、`semi_ab_alt_ba`）是中间态/
+  运输演示，目标可能停在工位、传送带或 AGV 上；不要把它们当作最终产品
+  已验收能力。
+
+方案与验收边界见
+[订单方案目录实施报告](../../implementation/reports/order-orchestration/v1-order-variant-catalog-workbench.md)。
+
+### 前端订单工作台（阶段 5/9/10）
 
 独立前端位于 `frontend/`（React + TypeScript + Vite + React Flow）。先启动
 本机订单 API，再启动前端；浏览器不直接控制 CoppeliaSim。
@@ -258,7 +380,19 @@ input/search_limit/compile 中最先阻断的类别。
 
 打开 `http://127.0.0.1:5173/orders`。页面包括订单列表、订单编辑器、自动规划
 和运行详情；编辑器的“服务端预览”是校验权威，保存总是创建新的不可变版本。
+订单列表顶部的“订单方案目录”按机械臂 chips（A–E）、运输 chips（B→A、
+D→E）、差异、层级/验证和车队提示展示 15 个方案；可筛选并一键创建普通订单，
+创建后跳转订单详情，不自动启动。已保存的方案订单显示“方案”徽标。
+编辑器与 planner 页的“场景工件”输入可直接加载具体 artifact 的 profile
+能力；物料/模板/区域下拉来自服务端目录，不再使用固定物料集合。切换工件
+后，与当前 profile 不兼容的节点/连线/投料会列入诊断并阻止保存，可点击
+“清理不兼容项”移除。
+planner 页可选择“规划车队假设”（single/dual）并查看候选的车队分工和降权
+标记；该假设不写入订单 DAG，启动时仍需选择实际运行模式。
 运行页只读显示服务端节点/事件快照，stop 按钮只发送受控停止请求。
+订单详情“确认启动”对话框可选单车/双车：默认单车；双车按钮按
+`GET /api/fleet` 的工件能力启用/禁用，运行详情显示本次模式、策略版本和
+实际选车。
 
     npm test          # Vitest 单元测试
     npm run e2e       # Playwright 三条旅程（首次先 npm run e2e:install）
@@ -266,8 +400,10 @@ input/search_limit/compile 中最先阻断的类别。
 
 真实 CoppeliaSim 的 UI 验收入口见
 [frontend/README.md](../../../frontend/README.md) 的
-`e2e/real_acceptance.mjs`（`manual`/`planner`/`start`/`verify`）；该脚本不使用
-route mock，会实际启动订单运行。
+`e2e/real_acceptance.mjs`（`manual`/`planner`/`mvp-manual`/`mvp-planner`/
+`start`/`verify`）；该脚本不使用 route mock，会实际启动订单运行。设置
+`ACCEPT_FLEET=dual` 可在启动对话框选择双车，并断言运行页的车队模式、策略
+版本和实际选车；`ACCEPT_PRODUCT=FLANGE_ASSY` 可切换 MVP 验收产品。
 
 开发 API 目标可用 `VITE_DEV_API_TARGET` 覆盖；生产 API 基址可用
 `VITE_API_BASE_URL` 覆盖（默认 `/api`）。前端与 API 不同源部署时需使用
@@ -401,6 +537,84 @@ Browser 使用本地 Neo4j 容器的用户名/密码；SQLite 仪表盘不需要
 
 `build` 加载父场景并增加 C/D/E 与物流线；`--save` 保存新 v1 版本。
 每次保存创建新版本，不覆盖已验收场景包。
+
+## 固定动作路径回放（五臂 PLACING）
+
+`run`、`order start` 和 `api serve`（含前端订单启动）可选使用已通过最终
+复核的固定动作关节路径，跳过重复 IK/候选搜索。当前只接入五台臂的
+`PLACING` 段；执行期碰撞、偏差、超时和腕部分支联锁不变。命令行默认
+`--path-reuse off`，不改变原有运行；前端启动对话框默认
+`CACHE_THEN_PLAN`。订单运行 summary 的 `path_reuse` 字段记录
+lookup/replay/fallback/planner 墙钟和按臂统计，`off` 时为 `null`。
+
+生成路径记录（v005 工件，五臂在线规划并导出）：
+
+    flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+        --scenario full_flow --path-reuse PLAN_ONLY \
+        --path-library-root docs/path_library --run-records off \
+        --out-dir docs/implementation/runs \
+        --log docs/implementation/runs/path_reuse_plan_only.log
+
+使用路径记录（全新 CoppeliaSim 进程，同一工件）：
+
+    flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+        --scenario full_flow --path-reuse CACHE_THEN_PLAN \
+        --path-library-root docs/path_library --run-records off \
+        --out-dir docs/implementation/runs \
+        --log docs/implementation/runs/path_reuse_cache.log
+
+模式：
+
+| 模式 | 行为 |
+|---|---|
+| `off` | 默认；始终在线规划，不读写路径库 |
+| `PLAN_ONLY` | 始终在线规划；成功后导出 `PLACING` 记录 |
+| `CACHE_THEN_PLAN` | 先精确回放；未命中调用一次现有规划器（推荐日常使用） |
+| `CACHE_ONLY` | 只回放；未命中失败（固定动作回归；五臂全启时 B/D 可能按设计未命中） |
+
+- 路径库目录：`docs/path_library/<scene-slug>/PLACING_place/<path-id>.json`；
+  记录版本 `v1_path_record_20261121`，不保存 CoppeliaSim 句柄或旧 context。
+- 匹配键至少包含场景工件、臂、工具杯口半径、载荷、起始关节、目标摘要和
+  运动配置版本；任一项变化即未命中。
+- A/C/E 的汇是固定交接台/传送带/缓冲，预期精确命中；B/D 的汇是 AGV 实测
+  托盘位姿，托盘变化时 `CACHE_THEN_PLAN` 自动回退。本次不做托盘相对路径
+  变换或路径平移。
+- 运行报告和 `path_reuse` 统计包含每臂 `lookup/replay/fallback/
+  planner_calls`、查找/规划墙钟和 `last_miss_reason`。
+- 路径库不参与 `config_digest()`/`layout_digest()`；根目录不得位于
+  `docs/scene_artifacts/`。删除记录即可回退在线规划。
+
+## 运行录像（仿真视频）
+
+`run`、`order start`、`api serve` 和前端启动对话框支持可选录制 MP4。默认
+关闭；开启后录制从启动点校验通过、stepping 开始到运行结束/失败的整段动作，
+输出 `var/recordings/<run_id>.mp4` 和同名 `.json`（状态、帧数、仿真/视频
+时长、机位、抽帧间隔）。录制是运行旁路：相机对象不写入场景工件；编码、
+写盘或相机失败只把 `recording.status` 标记为 `failed`/`partial`，不改变
+运行结果、退出码或运行记录。
+
+命令行（三个入口共用参数）：
+
+    flexible-factory run --scenario full_flow --record on
+    flexible-factory order start --order-id mvp-compressor-001 --version 1 --record on
+    flexible-factory api serve --record-default off
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--record {on,off}` | `off` | 本次运行是否录像；`api serve` 用 `--record-default` |
+| `--record-dir` | `var/recordings` | 输出目录；不得位于场景工件目录内 |
+| `--record-size` | `1280x720` | 分辨率，宽高必须为偶数 |
+| `--record-sample-dt` | `0.1` | 每帧对应的仿真时间；20 fps 视频下 0.1 s 为 2× 播放 |
+
+- 显式 `--record on` 但 ffmpeg 不可用时，命令在连接仿真前报错退出，不会白跑。
+- 前端：启动对话框勾选“录制本次运行”；运行页显示播放器、下载链接；运行中
+  显示已采集帧数。API 启动 body 使用 `record: true`，视频地址为
+  `GET /api/runs/{run_id}/video`（支持 Range，可拖动进度条）。
+- 只对真实仿真运行有效：`planner_test`/`compiler_only` 不产生视频。v1 用户
+  场景是 `full_flow`，CLI 的 5 个内部回归场景同样可以录像。
+- 录制会增加每步渲染开销，日常验收和无演示需求的批量运行保持默认关闭。
+- 版本 `v1_recording_20261124`；详见
+  [运行录像报告](../../implementation/reports/simulation/v1-simulation-recording.md)。
 
 ## 启动阶段计时（性能诊断）
 

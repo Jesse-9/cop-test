@@ -32,7 +32,11 @@ from .application.report import (report_genealogy, report_run, report_runs,
 from .application.lifecycle import (LifecycleError, LifecycleManager,
                                     ValidationFailedError)
 from .application.orders import OrderService
-from .application.run import REPORT_DIR, run_loaded_scene_v1, setup_logger
+from .application.recording import (DEFAULT_SAMPLE_DT, DEFAULT_SIZE,
+                                    RecordingError, ensure_available,
+                                    options_from_cli)
+from .application.run import (PATH_REUSE_MODES, REPORT_DIR,
+                              run_loaded_scene_v1, setup_logger)
 from .api.server import OrderApiServer
 from .artifacts import migration
 from .artifacts import store as sa
@@ -42,6 +46,32 @@ from .domain.orders import OrderCompileError, OrderSpecError, \
 from .persistence.db import CatalogDatabase, initialize_database
 from .persistence.errors import CatalogPersistenceError
 from .simulation.component_builder import connect
+
+
+def _add_record_options(parser: argparse.ArgumentParser, *,
+                        flag: str = "--record",
+                        dest: str = "record") -> None:
+    """运行录像开关; run/order start/api serve 共用同一组参数."""
+    parser.add_argument(
+        flag, choices=["on", "off"], default="off", dest=dest,
+        help="运行录像: on 时写入 MP4; 录制失败不改变运行结果")
+    parser.add_argument("--record-dir", default=str(spec.RECORDING_DIR),
+                        help="录像输出目录; 不得位于场景工件目录内")
+    parser.add_argument("--record-size", default=DEFAULT_SIZE,
+                        help="录像分辨率, 必须为偶数 (默认 1280x720)")
+    parser.add_argument("--record-sample-dt", type=float,
+                        default=DEFAULT_SAMPLE_DT,
+                        help="每帧对应的仿真时间 (s); 20 fps 下 0.1=2x")
+
+
+def _recording_options(ns, flag: str = "record"):
+    """构造本次运行录制选项; 显式请求但 ffmpeg 不可用时快速失败."""
+    options = options_from_cli(
+        record=getattr(ns, flag), out_dir=ns.record_dir,
+        size=ns.record_size, sample_dt=ns.record_sample_dt)
+    if options.enabled:
+        ensure_available()
+    return options
 
 
 def _add_common(parser: argparse.ArgumentParser) -> None:
@@ -270,18 +300,56 @@ def _order_catalog(ns):
     return default_catalog()
 
 
+def _fleet_artifact_checker(store: sa.ArtifactStore):
+    """构造启动前的工件双车能力检查 (manifest 只读, 不加载场景)."""
+    def check(artifact_id: str, fleet_mode: str) -> None:
+        if fleet_mode != "dual":
+            return
+        from .persistence.errors import OrderRunConfigError
+        try:
+            artifact = store.resolve(artifact_id)
+        except Exception as exc:
+            raise OrderRunConfigError(
+                f"工件 {artifact_id!r} 无法解析: "
+                f"{type(exc).__name__}: {exc}") from exc
+        aliases = {str(row.get("alias") or "")
+                   for row in artifact.manifest.get("objects") or []}
+        missing = [alias for alias in ("Cart2", "Cart2_Tray")
+                   if alias not in aliases]
+        if missing:
+            raise OrderRunConfigError(
+                f"工件 {artifact_id!r} 缺少双车对象 {missing}; "
+                f"不能以 dual 启动 (single 仍可用)")
+        contract = str(
+            artifact.manifest.get("scene_contract_version")
+            or (artifact.manifest.get("extra") or {}).get(
+                "v1", {}).get("contract_version")
+            or "")
+        if not contract:
+            raise OrderRunConfigError(
+                f"工件 {artifact_id!r} 未记录场景契约版本; "
+                f"不能确认 dual 场景契约")
+    return check
+
+
 def _order_service(ns, *, runner=None) -> OrderService:
     database = _catalog_db(ns)
     initialize_database(database)
     catalog = _order_catalog(ns)
     resolver = None
+    loader = None
+    checker = None
     if hasattr(ns, "artifact_root"):
         store = _store(ns)
         resolver = lambda ref: store.find(ref).artifact_id
+        loader = lambda ref: store.find(ref).manifest
+        checker = _fleet_artifact_checker(store)
     return OrderService(
         database, catalog=catalog,
         artifact_id=getattr(ns, "artifact_id", "") or "current",
-        runner=runner, artifact_resolver=resolver)
+        runner=runner, artifact_resolver=resolver,
+        artifact_manifest_loader=loader,
+        fleet_artifact_checker=checker)
 
 
 def _order_runner(ns):
@@ -290,11 +358,18 @@ def _order_runner(ns):
     record_db = Path(ns.db) if ns.run_records == "on" else None
     sim_host = getattr(ns, "sim_host", None) or ns.host
     sim_port = getattr(ns, "sim_port", None) or ns.port
+    path_library_root = getattr(ns, "path_library_root", None)
     return make_order_runner(OrderRunnerConfig(
         host=sim_host, port=int(sim_port),
         artifact_root=(Path(ns.artifact_root) if ns.artifact_root else None),
         record_db=record_db, run_records=(ns.run_records == "on"),
         catalog_source=ns.catalog_source,
+        path_library_root=(Path(path_library_root)
+                           if path_library_root else None),
+        record_dir=Path(getattr(ns, "record_dir", spec.RECORDING_DIR)),
+        record_size=str(getattr(ns, "record_size", DEFAULT_SIZE)),
+        record_sample_dt=float(getattr(ns, "record_sample_dt",
+                                       DEFAULT_SAMPLE_DT)),
         log=ns.log, out_dir=Path(ns.out_dir)), catalog=_order_catalog(ns))
 
 
@@ -345,6 +420,14 @@ def cmd_order_preview(ns) -> int:
 def cmd_order_plan(ns) -> int:
     service = _order_service(ns)
     payload = _read_spec(ns)
+    if ns.scene_profile:
+        payload["scene_profile"] = ns.scene_profile
+    if ns.transport_fleet:
+        payload["transport_fleet"] = ns.transport_fleet
+    if ns.strict_fleet:
+        payload["strict_fleet"] = True
+    if ns.fleet_eta_ranking:
+        payload["fleet_eta_ranking"] = True
     if ns.save:
         result = service.plan_and_save(payload, note=ns.note)
         _print(result)
@@ -355,10 +438,18 @@ def cmd_order_plan(ns) -> int:
 
 
 def cmd_order_start(ns) -> int:
+    if ns.record == "on":
+        try:
+            _recording_options(ns)
+        except (RecordingError, ValueError) as exc:
+            print(f"[ERROR] 录制配置无效: {exc}", file=sys.stderr)
+            return 2
     service = _order_service(ns)
     result = service.run_sync(
         ns.order_id, ns.version, _order_runner(ns),
-        artifact_id=ns.artifact_id, max_sim_time=ns.max_time)
+        artifact_id=ns.artifact_id, max_sim_time=ns.max_time,
+        transport_fleet=ns.transport_fleet, path_reuse=ns.path_reuse,
+        record=(ns.record == "on"))
     _print(result)
     return 0 if result.get("status") == "SUCCEEDED" else 1
 
@@ -395,8 +486,17 @@ def cmd_order_stop(ns) -> int:
 
 
 def cmd_api_serve(ns) -> int:
+    record_default = ns.record_default == "on"
+    # 无论默认开关如何都校验录像参数, 避免请求开启时才发现配置非法.
+    try:
+        _recording_options(ns, "record_default")
+    except (RecordingError, ValueError) as exc:
+        print(f"[ERROR] 录制配置无效: {exc}", file=sys.stderr)
+        return 2
     service = _order_service(ns, runner=_order_runner(ns))
-    server = OrderApiServer(service, host=ns.host, port=ns.port)
+    server = OrderApiServer(service, host=ns.host, port=ns.port,
+                            default_path_reuse=ns.path_reuse,
+                            default_record=record_default)
     logger = setup_logger(ns.log)
     logger.info("[API] order service listening on %s", server.base_url)
     print(json.dumps({"ok": True, "base_url": server.base_url},
@@ -415,6 +515,11 @@ def cmd_api_serve(ns) -> int:
 def cmd_run(ns) -> int:
     # 批次输入在连接仿真/取得运行锁之前校验; 非法值不进入生命周期.
     resolve_batch(ns.scenario, profile=ns.batch_profile)
+    try:
+        recording = _recording_options(ns)
+    except (RecordingError, ValueError) as exc:
+        print(f"[ERROR] 录制配置无效: {exc}", file=sys.stderr)
+        return 2
     catalog = None
     if ns.catalog_source == "db":
         # 显式选库: 必须与当前代码目录完全等价, 否则在连接仿真前拒绝.
@@ -447,7 +552,10 @@ def cmd_run(ns) -> int:
             catalog=catalog, run_record_db=run_record_db,
             run_record_source=ns.catalog_source,
             run_id=prepared["run_id"],
-            artifact_id=manager.session.artifact_id)
+            artifact_id=manager.session.artifact_id,
+            path_reuse_mode=ns.path_reuse,
+            path_library_root=ns.path_library_root,
+            recording=recording)
     except Exception as exc:
         logger.exception("[TASK][v1] 运行异常: %s", exc)
         error = f"{type(exc).__name__}: {exc}"
@@ -665,6 +773,17 @@ def build_parser() -> argparse.ArgumentParser:
     p = _order_command("plan", "根据目标/投料自主生成订单草稿")
     p.add_argument("--file", required=True,
                    help="planner 输入 JSON, 或 '-' 从 stdin 读取")
+    p.add_argument("--scene-profile",
+                   choices=["full_flow", "assembly_mvp"], default=None,
+                   help="规划使用的场景 profile; 缺省沿用输入文件或 "
+                        "full_flow. assembly_mvp 允许 MVP 直接来料合流")
+    p.add_argument("--transport-fleet", choices=["single", "dual"],
+                   default=None,
+                   help="规划时采用的车队假设; 缺省沿用输入文件或 single")
+    p.add_argument("--strict-fleet", action="store_true",
+                   help="车队假设不满足的路线直接拒绝 (默认只降权)")
+    p.add_argument("--fleet-eta-ranking", action="store_true",
+                   help="用离散事件 ETA 模型对同分候选排序 (非物理验收)")
     p.add_argument("--save", action="store_true",
                    help="保存为 source=planner 的订单版本")
     p.add_argument("--note", default="")
@@ -675,7 +794,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", type=int, required=True)
     p.add_argument("--artifact-id", default="current")
     p.add_argument("--time", dest="max_time", type=float, default=1200.0)
+    p.add_argument("--transport-fleet", choices=["single", "dual"],
+                   default="single",
+                   help="车队编制: single=只用 agv_1 (默认); "
+                        "dual=agv_1 跑 B→A、cart_2 跑 D→E (需场景含 Cart2)")
+    p.add_argument("--path-reuse", choices=["off", *PATH_REUSE_MODES],
+                   default="off",
+                   help="固定动作关节路径复用: off 默认; PLAN_ONLY 只规划并"
+                        "导出; CACHE_ONLY 只回放; CACHE_THEN_PLAN 先回放再"
+                        "回退规划. 五臂 PLACING 试点")
+    p.add_argument("--path-library-root",
+                   default=str(spec.PATH_LIBRARY_ROOT),
+                   help="路径记录根目录; 不得位于场景工件目录内")
     p.add_argument("--run-records", choices=["on", "off"], default="on")
+    _add_record_options(p)
     _add_common(p)
     p.add_argument("--log", default=spec.DEFAULT_LOG_FILE)
     p.add_argument("--out-dir", default=str(spec.REPORT_DIR))
@@ -719,6 +851,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--artifact-root", default=None)
     p.add_argument("--artifact-id", default="current")
     p.add_argument("--run-records", choices=["on", "off"], default="on")
+    p.add_argument("--path-reuse", choices=["off", *PATH_REUSE_MODES],
+                   default="off",
+                   help="订单运行固定路径复用默认值: off | PLAN_ONLY | "
+                        "CACHE_ONLY | CACHE_THEN_PLAN; 启动请求可覆盖")
+    p.add_argument("--path-library-root",
+                   default=str(spec.PATH_LIBRARY_ROOT),
+                   help="路径记录根目录; 不得位于场景工件目录内")
+    _add_record_options(p, flag="--record-default", dest="record_default")
     p.add_argument("--log", default=spec.DEFAULT_LOG_FILE)
     p.add_argument("--out-dir", default=str(spec.REPORT_DIR))
     p.set_defaults(func=cmd_api_serve)
@@ -766,6 +906,13 @@ def build_parser() -> argparse.ArgumentParser:
                    default="single",
                    help="车队编制: single=只用 agv_1 (默认, 既有验收基线); "
                         "dual=agv_1 跑 B→A、cart_2 跑 D→E (需场景含 Cart2)")
+    p.add_argument("--path-reuse", choices=["off", *PATH_REUSE_MODES],
+                   default="off",
+                   help="固定动作关节路径复用: off 默认; PLAN_ONLY 只规划并"
+                        "导出; CACHE_ONLY 只回放; CACHE_THEN_PLAN 先回放再"
+                        "回退规划. 五臂 PLACING 试点")
+    p.add_argument("--path-library-root", default=str(spec.PATH_LIBRARY_ROOT),
+                   help="路径记录根目录; 不得位于场景工件目录内")
     p.add_argument("--log", default=spec.DEFAULT_LOG_FILE)
     p.add_argument("--out-dir", default=str(spec.REPORT_DIR))
     p.add_argument("--catalog-source", choices=["code", "db"],
@@ -775,6 +922,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="目录/运行记录数据库路径")
     p.add_argument("--run-records", choices=["on", "off"], default="on",
                    help="运行结束批量写运行记录 (默认 on; 写失败不影响运行)")
+    _add_record_options(p)
     p.set_defaults(func=cmd_run)
 
     return parser

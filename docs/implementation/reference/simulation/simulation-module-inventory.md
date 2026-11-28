@@ -3,11 +3,11 @@ title: 仿真模块清单与命名边界
 type: reference
 status: review
 created: 2026-11-06
-updated: 2026-11-14
+updated: 2026-11-21
 scope: src/flexible_factory/simulation
 related:
-  - docs/implementation/plans/simulation/simulation-code-optimization-plan.md
-  - docs/implementation/plans/simulation/v1-startup-performance-optimization.md
+  - docs/implementation/archive-plans/simulation/simulation-code-optimization-plan.md
+  - docs/implementation/archive-plans/simulation/v1-startup-performance-optimization.md
   - docs/implementation/reports/simulation/v1-simulation-code-optimization.md
   - docs/implementation/reports/simulation/v1-startup-performance-optimization.md
   - docs/implementation/reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md
@@ -16,7 +16,7 @@ related:
 # 仿真模块清单与命名边界
 
 本文是
-[仿真模块代码优化实施计划](../../plans/simulation/simulation-code-optimization-plan.md)
+[仿真模块代码优化实施计划](../../archive-plans/simulation/simulation-code-optimization-plan.md)
 第 6 节的模块盘点。它记录当前 `src/flexible_factory/simulation/` 的职责、
 消费者类别和命名处置；不复制实现，也不改变任何契约。模块的权威定义仍以
 代码和 [工程参考](../../../../PROJECT_ENGINEERING_REFERENCE.md) 为准。
@@ -72,6 +72,7 @@ related:
 | `motion/plan_checks.py` | `ConfigurationChecker` 构型/段检查 | 不改变检查序列与容差 |
 | `motion/plan_search.py` | `LocalPlanner` 有限局部搜索 | 候选顺序、预算与安全检查不变 |
 | `motion/plan_postprocess.py` | 成功计划的平滑/压缩 | 开关、容差与恢复语义不变 |
+| `motion/path_library.py` / `motion/path_reuse.py` | 固定动作路径记录、精确匹配与可选回放策略 | `run --path-reuse` 默认 `off`；五臂均只接 `PLACING`；记录在 `docs/path_library`；A/C/E 固定汇、B/D AGV 托盘变化时回退；不保存句柄/旧 context，回放不取消执行期联锁 |
 | `motion/branch.py` / `collisions.py` / `contact.py` | 腕部分支、碰撞查询与集合构建（含只读发现缓存）、接触几何 | 运动层安全判据 |
 | `motion/conveyor_safety.py` | 停带监视、受限补偿、物料稳定 | 控制器不得复制测量算法 |
 | `motion/diagnostics.py` / `metrics.py` / `trajectory.py` | 计划诊断、指标、轨迹执行 | 证据与执行统计 |

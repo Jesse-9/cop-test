@@ -33,15 +33,16 @@ src/flexible_factory/
                      assembly_mvp_scene（MVP 静态岛/槽位扩展）
     motion/          contact, collisions, path_planning（兼容导出）,
                      plan_types, plan_checks, plan_search, plan_postprocess,
-                     trajectory, safety, shadow, suction, conveyor_safety,
-                     branch, diagnostics, metrics
+                     path_library, path_reuse, trajectory, safety, shadow,
+                     suction, conveyor_safety, branch, diagnostics, metrics
     execution/       base（执行契约）, arm（ArmExecutor）, agv（AgvExecutor）
   artifacts/         store（manifest/仓库/校验）, migration
   persistence/       SQLAlchemy 2.x ORM、SQLite Engine/Session、Alembic 迁移、
                      catalog seed 导入/发布/只读仓储、知识图谱导入、运行记录、
                      版本化订单仓储
   application/       lifecycle, coordinator, run, batch, catalog, knowledge,
-                     report, orders (service/worker), order_runner, planner
+                     report, orders (service/worker), order_runner, planner,
+                     recording（运行录像旁路）
   api/               本地订单 HTTP adapter（仅传输层）
   cli.py             唯一命令入口
 frontend/            独立 React/TypeScript 订单工作台 (阶段 5);
@@ -90,7 +91,7 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
   `mark_resumed`/`mark_started`/`commit_success`/`mark_failed` 等）更新；
   `TaskQueue` 只服务非配方任务（空载调机/兼容路径），直接赋值会抛
   `TaskError`。
-- 自建订单 DAG（阶段 1–6）：
+- 自建订单 DAG（阶段 1–10）：
   - `domain/orders.py` 只保存声明式 `OrderSpec`/节点/边/投料/目标，严格拒绝
     未知字段、代码字段和运行时句柄；`canonical_json()`/`dag_digest()` 是
     版本不可变性和运行关联的稳定摘要。
@@ -126,6 +127,10 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
     写 ORM/资源/仿真，不静默修补编译失败；`ORDER_PLANNER_POLICY_VERSION`
     在 `spec.py`，草稿由 `OrderService.plan_and_save()` 保存为普通不可变订单
     版本，planner 输入/explain/候选数写入 `order_version` 的 planner 元数据列。
+    阶段 8 起 planner 还接受 `transport_fleet`/静态 `fleet_assumptions`/
+    `strict_fleet`/可选 `fleet_eta_ranking`：用 `domain/fleet_policy.py`
+    的固定分工评估路线、降权候选并在 explain 输出 `fleet_context`，但
+    `OrderSpec`/DAG digest 不变，实际派车仍由运行期 coordinator 决定。
   - `api/server.py` 只是本地传输适配器，默认绑定 `127.0.0.1`；首期没有
     认证/TLS，不得直接暴露到非本机网络。
   - `frontend/` 是独立 React/TypeScript/Vite workspace，只通过 `/api` 读写
@@ -144,6 +149,52 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
     `--sim-host/--sim-port` 只供 worker 连接 ZMQ，与 HTTP `--host/--port` 分离。
     验收只准入 `NODE_PRECHECK_REJECTED`；真实 Arm/AGV 运动错误、连接断开和
     未验证故障仍按 GLOBAL，不能据 UI 成功推断任意 DAG/设备可行。
+  - 阶段 7 把车队模式作为订单运行配置：`transport_fleet`（`single` 缺省/
+    `dual`）在创建 run 前校验并冻结到 `OrderRunCommand`，写入
+    `order_run.transport_fleet`/`fleet_policy_version` 和运行报告；**不写入**
+    订单 spec 或 DAG digest。dual 固定分工为 `agv_1` 负责壳体 B→A 物流、
+    `cart_2` 负责支架 D→E 物流；运输工序的调度候选按分工收窄，
+    `selected_device_id`、执行器 device、事件、资源 owner 和报告使用同一
+    车辆。dual 启动前要求工件 manifest 含 `Cart2`/`Cart2_Tray`。路线资源仍
+    按全部 dock + 直道全有或全无锁定，任意两条路线互斥，不得宣传并行提速；
+    `cart_2` 是运动学执行器，不是物理轮式控制。CoppeliaSim 限定验收
+    （`v005`）已通过 single 回归、dual 手工订单、dual planner 订单和真实 UI
+    双车启动；路线并行与 planner UI 启动未验证，见阶段 7 报告。
+  - 阶段 9 增加 `domain/scene_profile.py`：profile 能力来自工件 manifest
+    的 `extra.v1.scene_profile`（旧工件回落到 `assembly_mvp` 扩展块/
+    `material_model.extension_types`，最后为 `full_flow`），未知 profile、
+    未知物料或 full_flow 工件声明 MVP 扩展类型在解析边界拒绝。`/api/templates`
+    与 `/api/orders/preview` 接受可选 `artifact_id`，返回/过滤
+    `scene_profile`、`profile_source`、目标/入口物料、区域和模板；
+    `OrderService.start()/run_sync()` 在创建 run 前按工件 profile 校验订单
+    模板/目标/投料，跨 profile 订单以 422 拒绝且不写运行记录；校验通过的
+    profile 写入 `OrderRunCommand`、运行报告和运行结果摘要。未配置
+    manifest loader 时目录返回显式 `profile_source=unbound`，不代表任何
+    工件可运行。planner 新增 `scene_profile` 输入，只把登记在
+    `DIRECT_INPUT_JOIN_HANDLERS` 的 MVP join 端口转为订单直接投料，不实现
+    通用直接输入 join 语言；`ORDER_PLANNER_POLICY_VERSION` 升至
+    `v1_planner_20261121b`，`SCENE_PROFILE_VERSION=v1_scene_profile_20261121`。
+    2026-11-21 实机验收：`v005` 上 full_flow 直达（手工 UI）与绕行
+    （planner UI）各 1 个 `FINAL`，MVP 工件 `v002_20261121_152334` 上压缩机
+    （手工 UI）/法兰（planner UI）各 1 个装配体，父子 UID 均 `[1,2]`；
+    full_flow 两例使用 `dual`（本次 single 在 E 臂 AGV 托盘对位出现既有
+    `GOAL_CONFIG_INVALID`）；MVP 订单在 `v005` 上启动返回 422 且不建 run。
+    证据见 `docs/implementation/evidence/order-orchestration/v1_order_dag_phase9_scene_profile_20261121_153000.json`。
+  - 阶段 10 增加 `domain/order_variants.py`：从已登记路线、路线前缀、
+    FINAL 合流和 MVP 直接来料派生 15 个内置 `OrderVariant`（7 个完整路线、
+    8 个工序前缀/运输变体），按 `production/intermediate/transit` 和
+    `real_run/planner_test/compiler_only` 分类；确定性 materializer 只支持
+    线性分支 + 可选 join + 直接来料 join，显式端口绑定，不使用任意
+    recipe/DAG 搜索，生成结果仍走现有 validator/compiler。`OrderService`
+    新增 `order_variants()` 和 `create_order_from_variant()`：订单保存为
+    `source=manual`，`note="variant:<id>"`，不写 planner 元数据、不自动
+    启动、不新增表/列/`OrderSource`；`GET /api/order-variants` 与
+    `POST /api/order-variants/{id}/orders` 已接入，OrdersPage 展示机械臂/
+    运输/差异/层级/验证/车队提示。`ORDER_VARIANT_VERSION=v1_order_variants_20261122`；
+    `ORDER_CONTRACT_VERSION`/DAG digest/compiler/validator/`PROCESS_MODEL_VERSION`
+    不变。生产变体复用阶段 7/9 实机证据，前缀/运输变体只标 compiler-only；
+    车队仍由启动对话框选择，只有 `final_alt_kit` + v005 + `dual` 同时使用
+    `agv_1`/`cart_2` 载货。测试见 `tests/test_v1_order_variants.py`。
 - `simulation/contract.py` 在 manifest `task_flow` 记录 process model 版本、
   recipe 和路线摘要；旧工件缺少这些字段时按存在才校验处理。
 
@@ -165,6 +216,28 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
 - `simulation/motion/path_planning.py` 是 `plan_types` / `plan_checks` /
   `plan_search` / `plan_postprocess` 的兼容导出层；拆分不得改变检查顺序、
   容差、预算或规划算法。
+- `simulation/motion/path_library.py` 只做固定动作关节路径的精确键匹配与
+  JSON 存取（记录版本 `v1_path_record_20261121`）；`path_reuse.py` 提供
+  可选 `PLAN_ONLY` / `CACHE_ONLY` / `CACHE_THEN_PLAN` 策略
+  （`v1_path_reuse_20261121`），五臂均只接入 `PLACING` 单目标段。
+  `run`、`order start` 和 `api serve` 均支持 `--path-reuse` /
+  `--path-library-root`；订单运行通过 `OrderRunCommand.path_reuse_mode`
+  和 `OrderRunnerConfig.path_library_root` 构造策略并传给 coordinator，
+  运行 summary 记录 `path_reuse` 统计。默认 `off`，前端启动对话框默认
+  `CACHE_THEN_PLAN`；启用时通过 `docs/path_library/` 精确匹配，
+  A/C/E 为固定汇，B/D 为 AGV 实测托盘汇、托盘变化时回退在线规划。
+  运行报告按臂记录 `lookup/replay/fallback/planner_calls` 和墙钟。
+  不新增 `config*.py` 常量，不改 `config_digest()`/`layout_digest()`；
+  记录不得保存 CoppeliaSim 句柄或旧 context，回放不得取消执行期联锁。
+- `application/recording.py` 是运行录像的唯一边路（版本
+  `v1_recording_20261124`）：只使用 worker 持有的 `sim`，在启动点校验和
+  `start_stepping()` 之后创建临时 vision sensor，按固定仿真时间抽帧，
+  由 `imageio-ffmpeg` 编码为 MP4；输出 `var/recordings/<run_id>.mp4` 与
+  同名 `.json`。相机不写入场景工件，录制失败只标记
+  `failed`/`partial`，不得改变运行结果、退出码或运行记录。`run`、
+  `order start`、`api serve` 共用 `--record*`，前端启动开关经 API 启动
+  body 的 `record` 透传；`GET /api/runs/{run_id}/video` 支持 Range。
+  录像不参与 `config_digest()`/`layout_digest()`，不写入订单版本/DAG。
 - `simulation/device_handle_map.py` 已按“无生产消费者”删除；别名唯一性
   仍由场景解析与 `contract.py` 校验，不引入第二套句柄表。
 - `unit_controller_motion.ConveyorPickContext` 是运动层与 UFLOW 层共享的
@@ -184,7 +257,8 @@ persistence。ORM 对象不越过 persistence 边界，仓储返回领域数据�
   来源追溯，`0003_run_records` 是运行快照/事件，`0004_order_catalog_metadata`
   增加订单编排所需端口/allowlist/场景字段，`0005_orders` 增加版本化订单与
   订单运行关联，`0006_order_planner_metadata` 增加 planner 输入/explain/
-  候选数元数据。数据库默认路径 `var/catalog/catalog.db`（`.gitignore`），
+  候选数元数据，`0007_order_run_fleet` 增加运行车队模式/策略版本（历史行
+  回填 `single`）。数据库默认路径 `var/catalog/catalog.db`（`.gitignore`），
   不得写入场景工件目录；连接级 `PRAGMA foreign_keys=ON` 失败即拒绝运行。
 - 知识图谱导入只消费 `tools/neo4j_export.py` 的 JSON：原始 `fmpmm.dump`
   由官方 `neo4j-admin` 载入/迁移，项目不解析二进制 dump。`knowledge import`
@@ -312,6 +386,16 @@ v1 保留迁移时的分层后缀，避免改动契约 ID 与已验收工件：
   [目录实施报告](docs/implementation/reports/data-platform/v1-catalog-persistence.md)、
   [知识图谱报告](docs/implementation/reports/data-platform/v1-knowledge-graph-import.md) 与
   [运行记录报告](docs/implementation/reports/data-platform/v1-run-record-persistence.md)。
+- 运动规划计时与路径复用：离线
+  `tests/test_v1_motion_path_reuse.py`、`tests/test_v1_path_reuse_options.py`
+  覆盖精确键、损坏记录、起点/分支容差、三种模式、按臂统计、CLI/运行参数和
+  路径库预检；`tests/test_v1_path_library_artifacts.py` 校验
+  `docs/path_library` 的实际记录。`MotionPlan.timings` 记录搜索/复核/
+  后处理墙钟。focused 仿真（需要 `FLEXIBLE_FACTORY_SIM=1` 和
+  CoppeliaSim 4.10）保留 `tests/test_v1_stage2_arm_sim.py -k path_reuse`；
+  全臂 `full_flow` 由两次 CLI 运行承担（`PLAN_ONLY` 生成、`CACHE_THEN_PLAN`
+  使用）。A/C/E 固定汇预期精确命中；B/D AGV 托盘变化时回退。抓取/抬升/
+  转运段、动态目标和 P2/P3 未执行。
 - 订单 DAG 纯逻辑/API 测试（不需要 CoppeliaSim）：
   `tests/test_v1_order_foundation.py`（契约/校验/编译/digest）、
   `tests/test_v1_order_failure_isolation.py`（NODE/GLOBAL 与收敛）、
@@ -319,7 +403,12 @@ v1 保留迁移时的分层后缀，避免改动契约 ID 与已验收工件：
   `tests/test_v1_order_persistence.py`（不可变版本与运行关联）、
   `tests/test_v1_order_service.py`（service/worker/HTTP API）、
   `tests/test_v1_order_planner.py`（阶段 4 有界 planner、tie-break、
-  无解/搜索上限、草稿保存与 API）。订单夹具见 `tests/order_fixtures.py`。
+  无解/搜索上限、草稿保存与 API）、
+  `tests/test_v1_scene_profile.py`（manifest profile 判定/能力过滤、跨
+  profile preview/start 拒绝、目录 HTTP 返回）、
+  `tests/test_v1_order_variants.py`（15 个方案派生/物化/数量上限、
+  service 创建/版本化/跨 profile、方案 API）。订单夹具见
+  `tests/order_fixtures.py`。
   这些结果不能替代真实 CoppeliaSim 订单/故障验收；阶段 6 已执行的部分和
   未覆盖边界见
   [阶段 6 报告](docs/implementation/reports/order-orchestration/v1-order-dag-phase-06-simulation-acceptance.md)。

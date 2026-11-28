@@ -2,6 +2,171 @@
 
 ## Unreleased
 
+- 业务阶段 5 WP0/WP1：冻结 `cart_2` 在 `transport_DE` 启动前不可用的业务
+  用例（目标为改派未启动运输到已验收 `agv_1`，本轮未实现改派）与 `v005`
+  dual 基线（订单 `phase7-dual-manual`、300 s 交期、1 FINAL/293.7 s、
+  9 任务、等待 177.75 s、WIP 峰值 1、8 次派工）。新增
+  `domain/metrics.recompute_order_metrics()`（`v1_order_metrics_20261124`），
+  从事件重算完成/逾期/等待/阻塞/WIP/派工统计；协调器在订单模式事件
+  `detail` 写入 `order_id`/`order_version`，调度记录增加
+  `snapshot_digest`、`snapshot_summary`、`wait_s`、`sort_key`、
+  `selected_candidate_index`，
+  `summary()["metrics"]["order"]` 输出订单级指标。基线由 2026-11-20 归档
+  运行事件重算，未启动 CoppeliaSim；WP2/WP3/WP6（设备状态、改派、规则
+  代价）未实施；WP4/WP5 异常恢复规划已移除，真实故障仍按 GLOBAL 处理。
+  剩余工作见
+  `docs/implementation/plans/production-flow/v1-stage-05-remaining-work.md`；
+  后端 820 passed / 8 skipped。见
+  `docs/implementation/archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md`、
+  `docs/implementation/reports/production-flow/v1-stage-05-finite-recovery.md`
+  和
+  `docs/implementation/evidence/production-flow/v1_stage5_baseline_20261124.json`。
+
+- 运行录像：新增 `application/recording.py`（`v1_recording_20261124`），在
+  worker 启动点校验后创建临时 vision sensor，按仿真时间抽帧并由
+  `imageio-ffmpeg` 编码 MP4，输出 `var/recordings/<run_id>.mp4` 和同名
+  `.json`；编码/写盘/相机失败只标记 `recording.status=failed/partial`，
+  不改变运行结果或退出码。`run`/`order start`/`api serve` 共用
+  `--record {on,off}`、`--record-dir`、`--record-size`、`--record-sample-dt`
+  （`api serve` 用 `--record-default`），`OrderRunCommand.record` 与
+  `OrderService.start()/run_sync(record=...)` 透传到 worker。API 启动 body
+  接受 `record`，运行详情返回 `recording`，新增
+  `GET /api/runs/{run_id}/video`（Range/206）；前端启动对话框增加录制开关，
+  运行页增加播放/下载面板。`imageio-ffmpeg` 移入运行时依赖；无 DB 迁移，
+  不写场景工件，不改 `config_digest()`/`layout_digest()`。后端 813 passed /
+  8 skipped，前端 16 passed、typecheck/build 通过；已在 v005 上完成 20 s
+  实机短片验证（99 帧 / 4.95 s，`status=ok`），完整 `full_flow` 录像与
+  性能开销未测。
+  见 `docs/implementation/reports/simulation/v1-simulation-recording.md`。
+
+- 订单运行路径复用接入：`OrderRunCommand.path_reuse_mode`、
+  `OrderService.start()/run_sync()` 的模式校验、API start body
+  `path_reuse`、`api serve`/`order start` 的 `--path-reuse` /
+  `--path-library-root`，以及前端启动对话框（默认 `CACHE_THEN_PLAN`）。
+  `OrderRunnerConfig` 接收路径库根目录，`run_order_once()` 构造
+  `PathReusePolicy` 传给 `Stage4Coordinator`，运行 summary/report 记录
+  lookup/replay/fallback/planner 墙钟和 by_unit 统计。`off` 保持原行为；
+  无 DB 迁移、无新路径记录格式，不改变 `OrderSpec`/DAG digest；仅覆盖
+  五臂 `PLACING`。后端 793 passed / 8 skipped，前端 16 passed、
+  E2E 6 passed、typecheck/build 通过；未新增 CoppeliaSim 实机验收。见
+  `docs/implementation/reports/order-orchestration/v1-order-run-path-reuse.md`
+  和
+  `docs/implementation/evidence/order-orchestration/v1_order_run_path_reuse_20261124.json`。
+
+- 订单方案目录（阶段 10）：新增 `domain/order_variants.py`，从已登记路线/
+  前缀/FINAL 合流/MVP 直接来料派生 15 个内置 `OrderVariant`（7 个完整
+  路线 + 8 个工序前缀/运输变体），按 production/intermediate/transit 和
+  real_run/planner_test/compiler_only 分类；相邻前缀只差一个工序，提供
+  `difference_from`/`difference_summary`。新增确定性线性分支/join
+  materializer，仍走现有 validator/compiler。`OrderService.order_variants()`
+  与 `create_order_from_variant()` 保存普通 `source=manual` 订单
+  （`note=variant:<id>`），不自动启动、不新增 DB 表/列/`OrderSource`。
+  `GET /api/order-variants`、`POST /api/order-variants/{id}/orders` 和
+  `/api/health.order_variant_version` 已接入；OrdersPage 增加方案目录
+  （机械臂 A–E/运输 B→A、D→E chips、差异、层级/验证、车队提示、筛选和
+  创建面板）。`ORDER_VARIANT_VERSION=v1_order_variants_20261122`；
+  后端 785 passed / 8 skipped，前端 16 passed、E2E 5 passed、
+  typecheck/build 通过。生产变体复用阶段 7/9 实机证据，前缀/运输变体
+  标 compiler-only；v005 显示 13 个 full-flow 变体，v002 显示全部 15 个；
+  只有 `final_alt_kit` + v005 + `dual` 同时使用 `agv_1` 与 `cart_2` 载货。
+  见
+  `docs/implementation/reports/order-orchestration/v1-order-variant-catalog-workbench.md`
+  和
+  `docs/implementation/evidence/order-orchestration/v1_order_variant_catalog_20261122.json`。
+
+- 五臂固定路径回放扩展：`run --path-reuse` 默认 `off`，可选
+  `PLAN_ONLY` / `CACHE_ONLY` / `CACHE_THEN_PLAN` + `--path-library-root`
+  （默认 `docs/path_library`）。五臂 `PLACING` 均接入；A/C/E 固定汇、
+  B/D AGV 托盘变化时自动回退。记录/策略版本升级为
+  `v1_path_record_20261121` / `v1_path_reuse_20261121`；新增按臂
+  lookup/replay/fallback/planner 墙钟统计和 `explain_miss` 诊断。
+  v005 full_flow：`PLAN_ONLY` 9 次规划/7 条唯一记录；`CACHE_THEN_PLAN`
+  9 次查找、7 次回放（A/C/E `planner_calls=0`）、2 次 B/D 回退，
+  两次 acceptance/安全锁存一致；`PLACING` 规划墙钟 41.06→12.95 s，
+  但 full_flow 墙钟受其他阶段波动未下降，不能宣称全流程提速。
+  全量离线回归 773 passed / 8 skipped；路径记录位于 `docs/path_library`，生成/验收见
+  `docs/implementation/reports/simulation/v1-all-arm-path-reuse.md` 和
+  `docs/implementation/evidence/simulation/v1_full_flow_path_reuse_20261121.json`。
+  其他运动段和 P2/P3 未纳入；订单 runner/API 的接入见上方“订单运行路径复用接入”。
+
+- 自建订单 DAG 阶段 9（场景 profile 感知的订单组合）：新增
+  `domain/scene_profile.py`，从工件 manifest 的 `extra.v1` 判定
+  `full_flow`/`assembly_mvp` 并生成目标物料、入口物料、模板、区域能力；
+  `/api/templates`、`/api/orders/preview` 支持可选 `artifact_id`，返回
+  `scene_profile`/`profile_source`/zone 元数据。`OrderService.start()`/
+  `run_sync()` 在创建 run 前按工件 profile 拒绝跨 profile 订单（422，不写
+  run 记录）。planner 新增 `scene_profile`，只把已登记的
+  `mvp_pair_assembly` 直接来料端口物化为 `OrderInput`，覆盖
+  `COMPRESSOR_ASSY`/`FLANGE_ASSY`；不再需要伪造 route/前置工序。前端订单
+  编辑器/Inspector/planner 页移除固定 `ITEM_TYPES` 运行时假设，改由服务端
+  目录驱动目标、投料、区域和模板选择；切换工件后不兼容草稿显示诊断并阻止
+  保存，可显式清理。新增 `SCENE_PROFILE_VERSION=v1_scene_profile_20261121`，
+  `ORDER_PLANNER_POLICY_VERSION` 升至 `v1_planner_20261121b`；订单
+  `OrderSpec` 契约、DAG digest 与运行时派工语义不变。新增
+  `tests/test_v1_scene_profile.py`；后端 773 passed / 8 skipped，前端
+  16 passed、E2E 4 passed、typecheck/build 通过。CoppeliaSim 4.10 实机完成
+  四个正式 UI run：full_flow 直达（7 节点）与 planner 绕行（9 节点）各生成
+  1 个 `FINAL`，MVP 压缩机（手工）与法兰（planner）各生成 1 个装配体，父子
+  UID 均为 `[1,2]`；MVP 订单在 full_flow 工件上启动返回 422 且不建 run。
+  两条 full_flow 使用 `dual`（`cart_2` D→E），因本次 single 在 E 臂 AGV
+  托盘对位出现既有 `GOAL_CONFIG_INVALID`（阶段 7 single 回归仍是基线）。
+  MVP 旧实验工件 v001 的 config digest 与当前代码不一致，已按当前配置重建
+  为 `v002_20261121_152334` 后再验收；旧工件保留。证据见
+  `docs/implementation/evidence/order-orchestration/v1_order_dag_phase9_scene_profile_20261121_153000.json`，
+  报告见
+  `docs/implementation/reports/order-orchestration/v1-order-dag-phase-09-scene-profile-order-catalog.md`。
+
+- 自建订单 DAG 阶段 8（车队感知的自主规划）：planner 输入新增
+  `transport_fleet`、静态 `fleet_assumptions.available_vehicle_ids`、
+  `strict_fleet` 和可选 `fleet_eta_ranking`；用纯 `domain/fleet_policy.py`
+  评估路线固定分工，输出 `fleet_context`/车队诊断并对不满足假设的候选降权
+  或严格拒绝；可选 ETA 用 `transport_schedule` 离散事件模型做 tie-breaker。
+  订单 DAG/`OrderSpec` digest 不随假设变化，实际派车仍由 coordinator 决定。
+  运行报告记录 planner 假设，并在与实际模式不一致时输出
+  `planner_assumption_mismatch`。`ORDER_PLANNER_POLICY_VERSION` 升至
+  `v1_planner_20261121`；CLI `order plan` 与前端 planner 页增加对应入口。
+  后端 737 passed / 8 skipped，前端 13 passed、E2E 4 passed、build 通过；
+  `v005` 上 planner dual 假设 + dual/single 运行均生成 1 个 FINAL，后者正确
+  标记不一致。见
+  `docs/implementation/reports/order-orchestration/v1-order-dag-phase-08-fleet-aware-planner.md`。
+
+- 仿真与运动规划 P0/P1：`MotionPlan` 新增 `timings`（搜索/最终复核/
+  后处理墙钟）、`plan_source` 与 `replay`；成功计划 `wall_s` 改为覆盖
+  后处理和最终复核。新增 `motion/path_library.py`
+  （`v1_path_record_20261120`）和 `motion/path_reuse.py`
+  （`v1_path_reuse_20261120`），实现精确键、JSON 原子存取与
+  `PLAN_ONLY` / `CACHE_ONLY` / `CACHE_THEN_PLAN`；`Stage2UnitController`
+  只在 `PLACING` 试点段可选接入，默认仍走 `LocalPlanner`，不新增
+  config 常量、不改变 `config_digest()`/`layout_digest()`、不取消执行期
+  联锁。新增 `tests/test_v1_motion_path_reuse.py`；全量离线回归
+  728 passed / 8 skipped（8 项为需 CoppeliaSim 的 focused 测试）。
+  2026-11-20 在 CoppeliaSim 4.10、工件
+  `v1/L5_UFLOW/v005_20261117_110924` 上完成 `housing_direct_A` 固定
+  `PLACING` 段 focused 对照：`PLAN_ONLY` 在线规划 `3.312 s`，重载场景
+  `CACHE_ONLY` 查找 `0.015 s`、规划器调用 0、执行 81 步/20 命令，
+  两次任务均 `DONE`、无安全锁存，目标误差均在同一容差内，最终 TCP
+  距离 `1e-6 m`。抓取/抬升/转运段计时、第二个固定动作、动态目标和
+  P2/P3 未执行，不能据此宣称全流程提速。见
+  `docs/implementation/reports/simulation/v1-motion-planning-performance.md`
+  和 `docs/implementation/evidence/simulation/v1_motion_path_reuse_20261120.json`。
+
+- 自建订单 DAG 阶段 7（双车订单运行接入）：订单启动 API/CLI 新增
+  `transport_fleet`（`single` 缺省 / `dual`），在创建 run 前校验并冻结到
+  `OrderRunCommand`，运行记录新增 `transport_fleet` / `fleet_policy_version`
+  列（迁移 `0007_order_run_fleet`，历史行回填 `single`）。`dual` 固定分工为
+  `agv_1` 承运壳体 B→A、`cart_2` 承运支架 D→E；coordinator 按分工收窄运输
+  候选，并统一 `selected_device_id`、执行器、事件、资源 owner 和报告中的
+  车辆，调度快照按车辆读取 dock/停稳状态。`dual` 启动前检查工件 manifest
+  的 `Cart2`/`Cart2_Tray`，缺失返回 422 且不产生 run；启动对话框和运行详情
+  展示车队模式/分工/路线锁。路线资源仍按全部 dock + 直道全有或全无锁定，
+  路线互斥，不声明并行提速；`cart_2` 仍是运动学执行器。纯逻辑/API/前端测试
+  704 passed / 7 skipped（跳过项需 CoppeliaSim），frontend 13 passed、
+  e2e 4 passed、typecheck/build 通过。CoppeliaSim 限定验收（`v005`）已执行：single 回归、
+  dual 手工订单、dual planner 订单和真实 UI 双车启动均 `SUCCEEDED` 并生成
+  1 个 FINAL，`transport_BA → agv_1`、`transport_DE → cart_2`；路线并行
+  证明未执行，见
+  `docs/implementation/reports/order-orchestration/v1-order-dag-phase-07-dual-fleet.md`。
+
 - 混线装配 MVP（Neo4j 图谱子图，WP0–WP3）：新增 `assembly_mvp` 场景 profile，
   在 `L5_UFLOW` 底图西侧追加压缩机/法兰两个独立静态岛（4 个来料槽、
   2 个逻辑装配位、2 个成品位）；新增 `COMPRESSOR + BASEPLATE →
@@ -14,7 +179,7 @@
   通过保存后重载校验；独立 CoppeliaSim 4.10 进程上“压缩机 → 法兰 →
   压缩机”三笔订单均 `SUCCEEDED`、`ok=true`；受保护 v1 工件
   `full_flow` 回归 `all_ok=true`（337.15 s、1 FINAL、0 failure）。方案/报告/复现资料见
-  `docs/implementation/plans/production-flow/v1-neo4j-assembly-mixed-line-mvp.md`、
+  `docs/implementation/archive-plans/production-flow/v1-neo4j-assembly-mixed-line-mvp.md`、
   `docs/implementation/reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md`、
   `docs/implementation/reference/production-flow/assembly-mvp/README.md`；
   证据见 `docs/implementation/evidence/production-flow/v1_assembly_mvp_acceptance_20261114.json`。
@@ -27,7 +192,7 @@
   仿真刚启动时截断，不执行场景循环；方法见
   [项目使用指南](docs/wiki/98-ProjectUsage/USAGE.md)的“启动阶段计时”一节。
   优化步骤、验收与回退条件见
-  [v1 启动性能优化方案](docs/implementation/plans/simulation/v1-startup-performance-optimization.md)。
+  [v1 启动性能优化方案](docs/implementation/archive-plans/simulation/v1-startup-performance-optimization.md)。
 - 启动性能优化 P1/P2 代码落地并完成 3 次启动计时：新增只读校验上下文，
   复用全场景 alias 索引与一次 `scene.verify()`；删除碰撞构建死代码
   `inventory`；集合成员优先批量加入并带成员校验/逐项回退；共享传送带与

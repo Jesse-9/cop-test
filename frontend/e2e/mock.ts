@@ -4,6 +4,7 @@ import type {
   OrderHeader,
   OrderSpec,
   OrderSummary,
+  OrderVariantCatalog,
   OrderVersionDetail,
   PlannerResult,
   RunDetail,
@@ -46,6 +47,28 @@ export const catalog: TemplateCatalog = {
   catalog_version: "v1_process_mock",
   contract_version: "v1_order_20261106",
   scene_id: "L5_UFLOW",
+  artifact_id: "v1/L5_UFLOW/mock",
+  scene_profile: "full_flow",
+  profile_source: "manifest",
+  profile_version: "v1_scene_profile_20261121",
+  profiles: ["full_flow", "assembly_mvp"],
+  item_types: { targets: ["FINAL", "SEMI_AC"], inputs: ["RAW_A"] },
+  zones: [
+    {
+      id: "line_s1a",
+      capacity: 1,
+      description: "S1→A 输入带",
+      spawnable: true,
+      item_types: ["RAW_A"],
+    },
+    {
+      id: "handoff_ac",
+      capacity: 1,
+      description: "A→C 固定交接台",
+      spawnable: false,
+      item_types: ["SEMI_AC"],
+    },
+  ],
   templates: [
     template("a", "line_s1a", "RAW_A", "handoff_ac", "SEMI_AC", "arm_A"),
     template("c", "handoff_ac", "SEMI_AC", "output_e", "FINAL", "arm_C"),
@@ -58,6 +81,88 @@ export const catalog: TemplateCatalog = {
       operation_ids: ["a", "c"],
       entry_zone: "line_s1a",
       exit_zone: "output_e",
+    },
+  ],
+};
+
+export const variantCatalog: OrderVariantCatalog = {
+  artifact_id: "v1/L5_UFLOW/mock",
+  scene_profile: "full_flow",
+  profile_source: "manifest",
+  variant_version: "v1_order_variants_mock",
+  variants: [
+    {
+      variant_id: "final_direct_kit",
+      display_name: "壳体直达 + 支架齐套 → FINAL",
+      description: "A/C/D/E 臂 + D→E 运输 + kit_join",
+      scene_profile: "full_flow",
+      scope: "production",
+      verification: "real_run",
+      target: { item_type: "FINAL", quantity: 1 },
+      inputs: [
+        { item_type: "RAW_A", zone: "line_s1a", quantity: 1 },
+        { item_type: "RAW_D", zone: "line_s2d", quantity: 1 },
+      ],
+      branches: [
+        {
+          branch_id: "housing_direct",
+          entry_item_type: "RAW_A",
+          entry_zone: "line_s1a",
+          steps: [{ template_id: "a", to_port: "input-0" }],
+          template_ids: ["a", "c"],
+          output_zone: "output_e",
+          output_item_type: "FINAL",
+        },
+      ],
+      direct_inputs: [],
+      template_ids: ["a", "c"],
+      route_ids: ["route_a"],
+      join_template_id: "kit_join",
+      join_ports: [],
+      output_zone: "output_e",
+      used_arms: ["A", "C", "D", "E"],
+      used_transports: ["transport_DE"],
+      difference_from: "",
+      difference_summary: "",
+      recommended_transport_fleet: "single",
+      route_complete: true,
+      available: true,
+      unavailable_reason: "",
+    },
+    {
+      variant_id: "semi_ac_direct_a",
+      display_name: "A 臂上料 → SEMI_AC",
+      description: "仅 A 臂从 S1 来料搬运到 handoff_ac",
+      scene_profile: "full_flow",
+      scope: "intermediate",
+      verification: "compiler_only",
+      target: { item_type: "SEMI_AC", quantity: 1 },
+      inputs: [{ item_type: "RAW_A", zone: "line_s1a", quantity: 1 }],
+      branches: [
+        {
+          branch_id: "housing_direct",
+          entry_item_type: "RAW_A",
+          entry_zone: "line_s1a",
+          steps: [{ template_id: "a", to_port: "input-0" }],
+          template_ids: ["a"],
+          output_zone: "handoff_ac",
+          output_item_type: "SEMI_AC",
+        },
+      ],
+      direct_inputs: [],
+      template_ids: ["a"],
+      route_ids: ["route_a"],
+      join_template_id: "",
+      join_ports: [],
+      output_zone: "handoff_ac",
+      used_arms: ["A"],
+      used_transports: [],
+      difference_from: "semi_ce_direct",
+      difference_summary: "比完整直达少 C 臂、E 臂",
+      recommended_transport_fleet: "single",
+      route_complete: false,
+      available: true,
+      unavailable_reason: "",
     },
   ],
 };
@@ -109,7 +214,7 @@ function versionMeta(
     catalog_version: "v1_process_mock",
     parent_version: version > 1 ? version - 1 : null,
     planner_policy_version:
-      source === "planner" ? "v1_planner_20261107" : "",
+      source === "planner" ? "v1_planner_20261121b" : "",
     planner_candidate_count: source === "planner" ? 1 : null,
     created_at: "2026-11-07T10:00:00+00:00",
     note: "",
@@ -160,7 +265,7 @@ export function versionDetail(
     planner:
       source === "planner"
         ? {
-            policy_version: "v1_planner_20261107",
+            policy_version: "v1_planner_20261121b",
             input: {},
             explain: { selected_branch: { route_ids: ["route_a"] } },
             candidate_count: 1,
@@ -243,7 +348,9 @@ const candidate = {
 
 export const plannerResult: PlannerResult = {
   ok: true,
-  policy_version: "v1_planner_20261107",
+  policy_version: "v1_planner_20261121b",
+  scene_profile: "full_flow",
+  profile_version: "v1_scene_profile_20261121",
   input: {},
   first_blocking_category: "",
   diagnostics: [],
@@ -254,7 +361,7 @@ export const plannerResult: PlannerResult = {
   candidates: [candidate],
   rejected: [],
   explanation: {
-    policy_version: "v1_planner_20261107",
+    policy_version: "v1_planner_20261121b",
     input_summary: {},
     selected_candidate_id: "cand-000",
     selected_branch: candidate.branch,
@@ -303,6 +410,8 @@ export const runs: Record<string, RunDetail> = {
     order_version: 1,
     dag_digest: DIGEST,
     artifact_id: "artifact-test",
+    transport_fleet: "single",
+    fleet_policy_version: "v1_fleet_mock",
     status: "PARTIAL_FAILED",
     failure_scope: "NODE",
     stop_reason: "",
@@ -320,6 +429,8 @@ export const runs: Record<string, RunDetail> = {
     order_version: 1,
     dag_digest: DIGEST,
     artifact_id: "artifact-test",
+    transport_fleet: "single",
+    fleet_policy_version: "v1_fleet_mock",
     status: "ABORTED",
     failure_scope: "GLOBAL",
     stop_reason: "安全锁存: tcp_collision",
@@ -375,7 +486,7 @@ export const runEvents: Record<string, unknown[]> = {
 
 export async function installMocks(page: Page): Promise<void> {
   await page.route(
-    /\/api\/(?:health|templates|orders|planner|runs)(?:\/|\?|$)/,
+    /\/api\/(?:health|templates|order-variants|fleet|orders|planner|runs)(?:\/|\?|$)/,
     async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -393,13 +504,46 @@ export async function installMocks(page: Page): Promise<void> {
         ok: true,
         service: "order",
         contract_version: "v1_order_20261106",
-        planner_policy_version: "v1_planner_20261107",
+        planner_policy_version: "v1_planner_20261121b",
         catalog_version: "v1_process_mock",
         scene_id: "L5_UFLOW",
       });
     }
     if (path === "/api/templates") {
       return fulfill({ ok: true, ...catalog });
+    }
+    if (path === "/api/order-variants" && method === "GET") {
+      return fulfill({ ok: true, ...variantCatalog });
+    }
+    const variantOrderMatch = path.match(
+      /^\/api\/order-variants\/([^/]+)\/orders$/,
+    );
+    if (variantOrderMatch && method === "POST") {
+      const body = JSON.parse(request.postData() ?? "{}");
+      const orderId = String(body.order_id ?? "variant-order");
+      return fulfill({
+        ok: true,
+        variant_id: decodeURIComponent(variantOrderMatch[1]),
+        saved_order: {
+          order_id: orderId,
+          version: 1,
+          dag_digest: DIGEST,
+        },
+        order: orderHeader(orderId),
+        preview: { ...preview, order_id: orderId },
+      });
+    }
+    if (path === "/api/fleet") {
+      return fulfill({
+        ok: true,
+        fleet: {
+          modes: ["single", "dual"],
+          default: "single",
+          policy_version: "v1_fleet_mock",
+          artifact_id: "artifact-test",
+          dual: { available: true, reason: "" },
+        },
+      });
     }
     if (path === "/api/planner/plan" && method === "POST") {
       return fulfill({ ok: true, plan: plannerResult });
@@ -493,7 +637,14 @@ export async function installMocks(page: Page): Promise<void> {
       /^\/api\/orders\/([^/]+)\/versions\/(\d+)\/start$/,
     );
     if (startMatch && method === "POST") {
-      return fulfill({ ok: true, run: runs["run-1"] });
+      const body = JSON.parse(request.postData() ?? "{}");
+      return fulfill({
+        ok: true,
+        run: {
+          ...runs["run-1"],
+          transport_fleet: body.transport_fleet === "dual" ? "dual" : "single",
+        },
+      });
     }
     const runsMatch = path.match(/^\/api\/orders\/([^/]+)\/runs$/);
     if (runsMatch && method === "GET") {

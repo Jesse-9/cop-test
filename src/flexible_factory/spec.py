@@ -28,10 +28,23 @@ RESOURCE_POLICY_VERSION = "v1_resources_20261103"
 SCHEDULER_POLICY_VERSION = "v1_scheduler_20261104"
 # 订单自主编排策略版本; 只随 planner 搜索空间/选择规则/explain 语义变化
 # 递增. 版本写入订单版本元数据, 不改变场景工件 config_digest.
-ORDER_PLANNER_POLICY_VERSION = "v1_planner_20261107"
+# 20261121b: 增加场景 profile 过滤与直接来料 join (assembly_mvp).
+ORDER_PLANNER_POLICY_VERSION = "v1_planner_20261121b"
+# 场景 profile 能力目录版本; 只随 profile 判定/能力过滤规则变化递增.
+# 它不写入订单 DAG digest, 也不是工件 config_digest 的一部分.
+SCENE_PROFILE_VERSION = "v1_scene_profile_20261121"
+# 订单方案目录版本; 只随内置 OrderVariant 定义/生成/分类规则变化递增.
+# 方案创建仍生成普通订单, 不写入 OrderSpec 或 DAG digest.
+ORDER_VARIANT_VERSION = "v1_order_variants_20261122"
+# 订单运行车队固定分工策略版本; 只随 single/dual 分工表或已验证组合变化
+# 递增. 版本写入订单运行元数据, 不写入订单版本或 DAG digest.
+FLEET_POLICY_VERSION = "v1_fleet_20261119"
 # 运行边界有限批次输入版本; 只随 profile 表或校验规则变化递增. 批次只
 # 影响单次运行, 不写入场景/manifest, 也不改变冻结的 config_digest.
 BATCH_INPUT_VERSION = "v1_batch_20261105"
+# 运行录像版本; 只随抽帧/编码/元数据语义变化递增. 录制是运行旁路,
+# 不写入场景工件、订单版本或 DAG digest.
+RECORDING_VERSION = "v1_recording_20261124"
 AGV_ROUTE_VERSION = "v1_agv_route_20261103"
 MATERIAL_MODEL_VERSION = "v1_materials_20261103"
 METRICS_VERSION = "v1_metrics_20261103"
@@ -47,10 +60,15 @@ LAYOUT_NAME = "L5_UFLOW"
 # 工件命名空间与默认输出位置.
 ARTIFACT_ROOT = Path("docs") / "scene_artifacts"
 REPORT_DIR = Path("docs") / "implementation" / "runs"
+# 固定动作关节路径库: 独立于 .ttt/场景工件, 不作为受保护工件校验.
+PATH_LIBRARY_ROOT = Path("docs") / "path_library"
 DEFAULT_LOG_FILE = "flexible_factory.log"
 
 # 目录数据库默认位置: 本地运行数据, 不写入受保护的场景工件目录.
 CATALOG_DB = Path("var") / "catalog" / "catalog.db"
+
+# 运行录像默认位置: 本地运行产物, 不写入受保护的场景工件目录.
+RECORDING_DIR = Path("var") / "recordings"
 
 # CoppeliaSim 内置模型 (与已有实测基线一致; 不随 v1 改名).
 MODEL_BASE = r"C:\Program Files\CoppeliaRobotics\CoppeliaSimEdu\models"

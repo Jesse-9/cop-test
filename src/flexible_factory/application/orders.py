@@ -19,18 +19,21 @@ import threading
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Callable, Optional
 
 from .. import spec
 from ..domain.default_process import default_catalog
 from ..domain.failures import NODE_FAILURE_ALLOWLIST
+from ..domain.materials import ItemType
 from ..domain.order_compiler import CompiledOrder, CompilePreview, \
     OrderDagCompiler
 from ..domain.orders import (ORDER_CONTRACT_VERSION, OrderSpec,
                              OrderSpecError)
 from ..domain.process_model import ProcessCatalog
 from ..persistence.db import CatalogDatabase
-from ..persistence.errors import (OrderNotFoundError, OrderRunConflictError,
+from ..persistence.errors import (OrderNotFoundError, OrderRunConfigError,
+                                  OrderRunConflictError,
                                   OrderRunNotFoundError, OrderStateError)
 from ..persistence.orders import OrderRepository
 
@@ -49,6 +52,16 @@ class OrderRunCommand:
     run_id: str
     artifact_id: str
     max_sim_time: float = 1200.0
+    #: 本次运行的运输车队模式: single | dual; 不写入不可变订单版本/DAG.
+    transport_fleet: str = "single"
+    #: 固定动作关节路径复用模式; 运行选项, 不写入订单版本/DAG.
+    path_reuse_mode: str = "off"
+    #: 本次运行是否录制视频; 运行选项, 不写入订单版本/DAG.
+    record: bool = False
+    #: 启动工件 manifest 判定的场景 profile; 仅用于运行报告追溯.
+    scene_profile: str = ""
+    #: planner 草稿保存时的车队假设 (可为空); 仅用于运行报告对照.
+    planner_transport_fleet: str = ""
     progress: Optional[Callable[[dict], None]] = field(
         default=None, compare=False, repr=False)
 
@@ -60,6 +73,11 @@ class OrderRunCommand:
             "dag_digest": self.compiled.digest,
             "artifact_id": self.artifact_id,
             "max_sim_time": float(self.max_sim_time),
+            "transport_fleet": self.transport_fleet,
+            "path_reuse_mode": self.path_reuse_mode,
+            "record": bool(self.record),
+            "scene_profile": self.scene_profile,
+            "planner_transport_fleet": self.planner_transport_fleet,
         }
 
 
@@ -221,6 +239,18 @@ class OrderSimulationWorker:
         finished = state.finished_event.is_set()
         return {
             "run_id": state.run_id,
+            "transport_fleet": state.command.transport_fleet,
+            "scene_profile": state.command.scene_profile,
+            "planner_transport_fleet":
+                state.command.planner_transport_fleet,
+            "planner_assumption_mismatch": bool(
+                state.command.planner_transport_fleet
+                and state.command.planner_transport_fleet
+                != state.command.transport_fleet),
+            "fleet": (state.progress_data.get("fleet")
+                      or (state.summary or {}).get("fleet")),
+            "recording": ((state.summary or {}).get("recording")
+                          or state.progress_data.get("recording")),
             "status": (state.status if finished else
                        state.progress_data.get("status") or state.status),
             "order_status": ("" if finished else
@@ -250,11 +280,22 @@ class OrderService:
                  worker: Optional[OrderSimulationWorker] = None,
                  runner: Optional[Runner] = None,
                  artifact_resolver: Optional[Callable[[str], str]] = None,
+                 artifact_manifest_loader: Optional[
+                     Callable[[str], dict]] = None,
+                 fleet_artifact_checker: Optional[
+                     Callable[[str, str], None]] = None,
                  logger: Optional[logging.Logger] = None) -> None:
         self.database = database
         self.catalog = catalog if catalog is not None else default_catalog()
         self.artifact_id = str(artifact_id or "")
         self.artifact_resolver = artifact_resolver
+        # 读取工件 manifest 中的 scene_profile 与声明物料类型; 未配置时
+        # 目录查询返回 unbound 能力, 不假定任何工件 profile.
+        self.artifact_manifest_loader = artifact_manifest_loader
+        # 启动前检查工件是否支持所选车队 (例如 dual 需要 Cart2/Cart2_Tray).
+        # 检查失败抛 OrderRunConfigError; 未配置时由 coordinator 在加载后
+        # 再显式拒绝, 不会静默退回单车.
+        self.fleet_artifact_checker = fleet_artifact_checker
         self.repository = OrderRepository(database)
         self.compiler = OrderDagCompiler(self.catalog)
         # planner 延迟装配, 避免 order service 的导入路径依赖阶段 4 模块.
@@ -271,9 +312,45 @@ class OrderService:
 
     # ── 目录 ────────────────────────────────────────────────
 
-    def templates(self) -> dict:
+    def scene_capabilities(self, artifact_id: str = ""):
+        """返回工件 profile 对应的静态能力目录.
+
+        未配置 manifest loader 时返回 ``unbound`` 能力 (全部目录模板),
+        这是只读查询的兼容模式; 一旦配置, 工件 manifest 就是权威来源,
+        未知 profile/非法物料声明在查询边界拒绝.
+        """
+        from ..domain import scene_profile
+        if self.artifact_manifest_loader is None:
+            if str(artifact_id or "").strip():
+                raise OrderRunConfigError(
+                    "服务未配置工件 manifest 读取器; 不能查询指定 "
+                    "artifact 的场景 profile")
+            return scene_profile.unbound_capabilities(self.catalog)
+        reference = str(artifact_id or self.artifact_id or "").strip()
+        if not reference:
+            raise OrderRunConfigError(
+                "场景能力查询需要显式 artifact_id 或服务默认工件")
+        try:
+            resolved = self._resolve_artifact(reference)
+        except OrderStateError as exc:
+            raise OrderRunConfigError(str(exc)) from exc
+        try:
+            manifest = self.artifact_manifest_loader(resolved)
+        except Exception as exc:
+            raise OrderRunConfigError(
+                f"工件 {resolved!r} manifest 无法读取: "
+                f"{type(exc).__name__}: {exc}") from exc
+        try:
+            return scene_profile.capabilities_from_manifest(
+                manifest, self.catalog, artifact_id=resolved)
+        except scene_profile.SceneProfileError as exc:
+            raise OrderRunConfigError(
+                f"工件 {resolved!r} 场景 profile 非法: {exc}") from exc
+
+    def templates(self, artifact_id: str = "") -> dict:
+        capabilities = self.scene_capabilities(artifact_id)
         rows = []
-        for template in self.catalog.orchestratable_operations():
+        for template in capabilities.templates:
             rows.append({
                 "template_id": template.id,
                 "kind": template.kind,
@@ -304,6 +381,18 @@ class OrderService:
             "catalog_version": self.catalog.version,
             "contract_version": ORDER_CONTRACT_VERSION,
             "scene_id": spec.LAYOUT_NAME,
+            "artifact_id": capabilities.artifact_id,
+            "scene_profile": capabilities.scene_profile,
+            "profile_source": capabilities.source,
+            "profile_version": capabilities.profile_version,
+            "profiles": list(capabilities.profiles),
+            "item_types": {
+                "targets": [row.value
+                            for row in capabilities.target_item_types],
+                "inputs": [row.value
+                           for row in capabilities.input_item_types],
+            },
+            "zones": [row.as_dict() for row in capabilities.zones],
             "templates": rows,
             "routes": [
                 {
@@ -314,8 +403,7 @@ class OrderService:
                     "entry_zone": route.entry_zone,
                     "exit_zone": route.exit_zone,
                 }
-                for recipe in self.catalog.recipes
-                for route in recipe.route_variants
+                for route in capabilities.routes
             ],
         }
 
@@ -324,11 +412,20 @@ class OrderService:
     def parse(self, payload: dict) -> OrderSpec:
         return OrderSpec.from_dict(payload)
 
-    def preview(self, payload: dict) -> CompilePreview:
-        return self.compiler.preview(self.parse(payload))
+    def preview(self, payload: dict, *, artifact_id: str = "") -> CompilePreview:
+        return self.preview_spec(self.parse(payload), artifact_id=artifact_id)
 
-    def preview_spec(self, order: OrderSpec) -> CompilePreview:
-        return self.compiler.preview(order)
+    def preview_spec(self, order: OrderSpec, *,
+                     artifact_id: str = "") -> CompilePreview:
+        from ..domain import scene_profile
+        preview = self.compiler.preview(order)
+        capabilities = self.scene_capabilities(artifact_id)
+        issues = scene_profile.order_profile_diagnostics(order, capabilities)
+        if issues:
+            preview = replace(
+                preview, ok=False,
+                diagnostics=tuple(issues) + tuple(preview.diagnostics))
+        return preview
 
     # ── 自主编排 (阶段 4) ───────────────────────────────────
 
@@ -378,6 +475,114 @@ class OrderService:
             },
         }
 
+    # ── 订单方案目录 (阶段 10) ───────────────────────────────
+
+    def order_variants(self, artifact_id: str = "", *, scope: str = "",
+                       target_item_type: str = "") -> dict:
+        """返回当前工件 profile 可展示的内置订单方案目录."""
+        from ..domain import order_variants
+        capabilities = self.scene_capabilities(artifact_id)
+        if scope and scope not in order_variants.SCOPES:
+            raise order_variants.OrderVariantError(
+                f"未知方案层级 {scope!r}; 允许值 "
+                f"{list(order_variants.SCOPES)}")
+        target = str(target_item_type or "").strip()
+        if target:
+            try:
+                ItemType(target)
+            except ValueError as exc:
+                raise order_variants.OrderVariantError(
+                    f"未知目标物料 {target!r}") from exc
+        rows = []
+        for variant in order_variants.build_order_variants(self.catalog):
+            if not order_variants.variant_profile_allowed(
+                    variant, capabilities):
+                continue
+            if scope and variant.scope != scope:
+                continue
+            if target and variant.target_item_type.value != target:
+                continue
+            available, reason = order_variants.variant_availability(
+                variant, self.catalog, capabilities)
+            rows.append(variant.as_dict(
+                available=available, unavailable_reason=reason))
+        return {
+            "artifact_id": capabilities.artifact_id,
+            "scene_profile": capabilities.scene_profile,
+            "profile_source": capabilities.source,
+            "variant_version": order_variants.VARIANT_VERSION,
+            "variants": rows,
+        }
+
+    def create_order_from_variant(self, variant_id: str, payload: dict, *,
+                                  artifact_id: str = "") -> dict:
+        """由内置方案生成普通订单版本; 不启动仿真、不申请资源."""
+        from ..domain import order_variants
+        capabilities = self.scene_capabilities(artifact_id)
+        variant = order_variants.find_order_variant(
+            self.catalog, variant_id)
+        if not order_variants.variant_profile_allowed(
+                variant, capabilities):
+            raise order_variants.OrderVariantUnavailableError(
+                f"方案 {variant.variant_id!r} 的 profile "
+                f"{variant.scene_profile!r} 与当前工件 "
+                f"{capabilities.scene_profile!r} 不匹配")
+        available, reason = order_variants.variant_availability(
+            variant, self.catalog, capabilities)
+        if not available:
+            raise order_variants.OrderVariantUnavailableError(
+                f"方案 {variant.variant_id!r} 不可用: {reason}")
+        if not isinstance(payload, dict):
+            raise order_variants.OrderVariantError("请求体必须是 JSON 对象")
+        quantity = payload.get("quantity", variant.target_quantity)
+        if isinstance(quantity, bool) or not isinstance(quantity, int) \
+                or quantity <= 0:
+            raise order_variants.OrderVariantError(
+                "quantity 必须是正整数")
+        note = str(payload.get("note") or "").strip()
+        order = order_variants.materialize_variant(
+            variant, self.catalog,
+            order_id=str(payload.get("order_id") or "").strip(),
+            version=1, quantity=int(quantity))
+        preview = self.compiler.preview(order)
+        if not preview.ok:
+            detail = "; ".join(
+                f"{row.code}: {row.message}"
+                for row in preview.diagnostics[:3])
+            raise order_variants.OrderVariantCompileError(
+                f"方案 {variant.variant_id!r} 未通过 validator/compiler: "
+                f"{detail}")
+        saved_note = f"variant:{variant.variant_id}"
+        if note:
+            saved_note = f"{saved_note} | {note}"
+        try:
+            existing = self.repository.get_order(order.order_id)
+        except OrderNotFoundError:
+            existing = None
+        if existing is None:
+            saved = self.repository.create_order(
+                order, source="manual", note=saved_note,
+                catalog_version=self.catalog.version)
+            version = 1
+        else:
+            current = int(existing["current_version"])
+            order = replace(order, version=current + 1)
+            saved = self.repository.create_version(
+                order, expected_version=current, note=saved_note,
+                catalog_version=self.catalog.version)
+            version = current + 1
+        return {
+            "ok": True,
+            "variant_id": variant.variant_id,
+            "saved_order": {
+                "order_id": order.order_id,
+                "version": int(version),
+                "dag_digest": order.dag_digest(),
+            },
+            "order": saved,
+            "preview": preview.as_dict(),
+        }
+
     # ── 订单版本 ────────────────────────────────────────────
 
     def create_order(self, payload: dict, *, source: str = "manual",
@@ -417,6 +622,76 @@ class OrderService:
 
     # ── 运行 ────────────────────────────────────────────────
 
+    @staticmethod
+    def normalize_transport_fleet(value: object) -> str:
+        """校验并规范化车队模式; 非法值在创建 run 前拒绝."""
+        from ..simulation.transport_fleet import normalize_fleet_mode
+        try:
+            return normalize_fleet_mode(value)
+        except ValueError as exc:
+            raise OrderRunConfigError(str(exc)) from exc
+
+    @staticmethod
+    def normalize_path_reuse(value: object) -> str:
+        """校验并规范化路径复用模式; 非法值在创建 run 前拒绝."""
+        from ..simulation.motion.path_library import PATH_REUSE_MODES
+        mode = str(value or "off").strip() or "off"
+        if mode not in ("off", *PATH_REUSE_MODES):
+            raise OrderRunConfigError(
+                f"未知路径复用模式 {value!r}; "
+                f"可选 off/{'/'.join(PATH_REUSE_MODES)}")
+        return mode
+
+    @staticmethod
+    def _validate_record(record: object) -> None:
+        """显式请求录制时在创建 run 前检查 ffmpeg; 不可用直接拒绝."""
+        if not record:
+            return
+        from .recording import RecordingError, ensure_available
+        try:
+            ensure_available()
+        except RecordingError as exc:
+            raise OrderRunConfigError(f"录制不可用: {exc}") from exc
+
+    @staticmethod
+    def _fleet_policy_version() -> str:
+        from ..simulation.transport_fleet import FLEET_POLICY_VERSION
+        return FLEET_POLICY_VERSION
+
+    def _validate_fleet_for_artifact(self, artifact_id: str,
+                                     fleet_mode: str) -> None:
+        """启动前的工件/目录能力检查 (目前只有 dual 需要额外对象)."""
+        if fleet_mode != "dual":
+            return
+        if not any(device.id == "cart_2" for device in self.catalog.devices):
+            raise OrderRunConfigError(
+                "dual 车队需要工艺目录登记 cart_2; 当前目录只有 agv_1")
+        if self.fleet_artifact_checker is not None:
+            self.fleet_artifact_checker(artifact_id, fleet_mode)
+
+    def fleet_status(self, artifact_id: str = "") -> dict:
+        """返回可选车队模式及默认工件对 dual 的支持情况 (供 UI 禁用)."""
+        from ..simulation.transport_fleet import (DEFAULT_FLEET_MODE,
+                                                  FLEET_MODES,
+                                                  FLEET_POLICY_VERSION)
+        reference = str(artifact_id or self.artifact_id or "").strip()
+        resolved = ""
+        available = False
+        reason = ""
+        try:
+            resolved = self._resolve_artifact(reference)
+            self._validate_fleet_for_artifact(resolved, "dual")
+            available = True
+        except Exception as exc:
+            reason = str(exc) or type(exc).__name__
+        return {
+            "modes": list(FLEET_MODES),
+            "default": DEFAULT_FLEET_MODE,
+            "policy_version": FLEET_POLICY_VERSION,
+            "artifact_id": resolved or reference,
+            "dual": {"available": available, "reason": reason},
+        }
+
     def _resolve_artifact(self, artifact_id: str) -> str:
         reference = str(artifact_id or self.artifact_id or "").strip()
         if not reference:
@@ -448,21 +723,65 @@ class OrderService:
                 f"当前目录 {self.catalog.version!r}; 拒绝用不同目录启动")
         return self.repository.get_spec(order_id, version)
 
+    def _planner_fleet_assumption(self, order_id: str, version: int) -> str:
+        """planner 草稿记录的车队假设; 普通订单返回空串."""
+        meta = self.repository.get_version(order_id, version)
+        planner = meta.get("planner") or {}
+        payload = planner.get("input") or {}
+        return str(payload.get("transport_fleet") or "")
+
+    def _validate_order_for_artifact(self, order: OrderSpec,
+                                     artifact_id: str):
+        """启动前按工件 manifest profile 校验订单模板/目标/投料.
+
+        返回实际工件能力 (未配置 manifest loader 时返回 None). 没有 loader
+        时保持既有行为 (unbound 不做过滤); 配置后跨 profile 订单在创建 run
+        之前以 422 拒绝, 不写入运行记录.
+        """
+        from ..domain import scene_profile
+        if self.artifact_manifest_loader is None:
+            return None
+        capabilities = self.scene_capabilities(artifact_id)
+        issues = scene_profile.order_profile_diagnostics(order, capabilities)
+        if issues:
+            detail = "; ".join(
+                f"[{row.code}] {row.message}" for row in issues[:5])
+            raise OrderRunConfigError(
+                f"订单 {order.order_id}@{order.version} 与工件 "
+                f"{artifact_id!r} 的场景 profile "
+                f"{capabilities.scene_profile!r} 不兼容: {detail}")
+        return capabilities
+
     def start(self, order_id: str, version: int, *,
-              artifact_id: str = "", max_sim_time: float = 1200.0) -> dict:
+              artifact_id: str = "", max_sim_time: float = 1200.0,
+              transport_fleet: str = "single",
+              path_reuse: str = "off", record: bool = False) -> dict:
         if self.worker is None:
             raise OrderStateError("订单 worker 未配置")
+        self._validate_record(record)
+        fleet_mode = self.normalize_transport_fleet(transport_fleet)
+        path_reuse_mode = self.normalize_path_reuse(path_reuse)
         artifact_id = self._resolve_artifact(artifact_id)
+        self._validate_fleet_for_artifact(artifact_id, fleet_mode)
         order = self._load_version_for_run(order_id, version)
+        capabilities = self._validate_order_for_artifact(order, artifact_id)
+        planner_fleet = self._planner_fleet_assumption(order_id, version)
         run_id = _new_run_id(order_id)
         compiled = self.compiler.compile(order, run_id=run_id)
         self.repository.create_run(
             run_id=run_id, order_id=order.order_id,
             version=int(order.version), dag_digest=compiled.digest,
-            artifact_id=artifact_id, status="STARTING")
+            artifact_id=artifact_id, status="STARTING",
+            transport_fleet=fleet_mode,
+            fleet_policy_version=self._fleet_policy_version())
         command = OrderRunCommand(
             order=order, compiled=compiled, run_id=run_id,
-            artifact_id=artifact_id, max_sim_time=float(max_sim_time))
+            artifact_id=artifact_id, max_sim_time=float(max_sim_time),
+            transport_fleet=fleet_mode, path_reuse_mode=path_reuse_mode,
+            record=bool(record),
+            scene_profile=("" if capabilities is None
+                           else capabilities.scene_profile),
+            planner_transport_fleet=planner_fleet)
         try:
             self.worker.start(command)
         except Exception as exc:
@@ -480,19 +799,34 @@ class OrderService:
 
     def run_sync(self, order_id: str, version: int, runner: Runner, *,
                  artifact_id: str = "",
-                 max_sim_time: float = 1200.0) -> dict:
+                 max_sim_time: float = 1200.0,
+                 transport_fleet: str = "single",
+                 path_reuse: str = "off", record: bool = False) -> dict:
         """CLI/维护入口: 在当前进程同步执行一次订单运行."""
+        self._validate_record(record)
+        fleet_mode = self.normalize_transport_fleet(transport_fleet)
+        path_reuse_mode = self.normalize_path_reuse(path_reuse)
         artifact_id = self._resolve_artifact(artifact_id)
+        self._validate_fleet_for_artifact(artifact_id, fleet_mode)
         order = self._load_version_for_run(order_id, version)
+        capabilities = self._validate_order_for_artifact(order, artifact_id)
+        planner_fleet = self._planner_fleet_assumption(order_id, version)
         run_id = _new_run_id(order_id)
         compiled = self.compiler.compile(order, run_id=run_id)
         self.repository.create_run(
             run_id=run_id, order_id=order.order_id,
             version=int(order.version), dag_digest=compiled.digest,
-            artifact_id=artifact_id, status="STARTING")
+            artifact_id=artifact_id, status="STARTING",
+            transport_fleet=fleet_mode,
+            fleet_policy_version=self._fleet_policy_version())
         command = OrderRunCommand(
             order=order, compiled=compiled, run_id=run_id,
-            artifact_id=artifact_id, max_sim_time=float(max_sim_time))
+            artifact_id=artifact_id, max_sim_time=float(max_sim_time),
+            transport_fleet=fleet_mode, path_reuse_mode=path_reuse_mode,
+            record=bool(record),
+            scene_profile=("" if capabilities is None
+                           else capabilities.scene_profile),
+            planner_transport_fleet=planner_fleet)
         summary: Optional[dict] = None
         error = ""
         try:
@@ -505,8 +839,13 @@ class OrderService:
     def status(self, run_id: str) -> dict:
         persisted = self.repository.get_run(run_id)
         live = self.worker.status(run_id) if self.worker is not None else None
+        persisted = dict(persisted)
+        result = persisted.get("result") or {}
+        persisted["recording"] = ((live or {}).get("recording")
+                                  or result.get("recording"))
+        persisted["fleet"] = ((live or {}).get("fleet")
+                              or result.get("fleet"))
         if live is not None and not live.get("finished_at"):
-            persisted = dict(persisted)
             persisted["status"] = live.get("status") or persisted["status"]
             persisted["live"] = live
             if live.get("nodes"):
@@ -541,6 +880,20 @@ class OrderService:
 
     def list_runs(self, *, order_id: str = "", limit: int = 50) -> list[dict]:
         return self.repository.list_runs(order_id=order_id, limit=limit)
+
+    def video_path(self, run_id: str) -> Path:
+        """返回已完成运行的录像文件; 未录制或未生成时抛 OrderStateError."""
+        run = self.repository.get_run(run_id)
+        result = run.get("result") or {}
+        recording = result.get("recording") or {}
+        raw = str(recording.get("path") or "")
+        if not raw:
+            raise OrderStateError(f"运行 {run_id} 没有录像")
+        path = Path(raw)
+        if not path.is_file():
+            raise OrderStateError(
+                f"运行 {run_id} 的录像文件不存在: {path}")
+        return path
 
     def stop(self, run_id: str) -> dict:
         live = self.worker.status(run_id) if self.worker is not None else None
@@ -639,12 +992,16 @@ def _compact_result(summary: Optional[dict], status: str,
     keys = ("scenario", "fault", "sim_time", "aborted", "frozen",
             "stop_reason", "order_status", "batch", "metrics",
             "active_unit_ids", "runtime_destroy", "failure_summary",
-            "acceptance")
+            "transport_fleet", "scene_profile", "fleet",
+            "planner_fleet_assumption", "acceptance", "recording")
     compact = {key: summary[key] for key in keys if key in summary}
     compact["status"] = status
     if error:
         compact["error"] = error
     compact["failures"] = list(summary.get("failures") or [])
+    process_model = summary.get("process_model") or {}
+    if process_model.get("version"):
+        compact["catalog_version"] = process_model["version"]
     order_plan = summary.get("order_plan") or {}
     if order_plan:
         compact["order_run_id"] = order_plan.get("run_id")
