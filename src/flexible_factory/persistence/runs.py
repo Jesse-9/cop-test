@@ -424,7 +424,7 @@ def _compact_summary(summary: Mapping[str, Any]) -> Optional[dict]:
     keys = ("scenario", "fault", "sim_time", "aborted", "frozen",
             "stop_reason", "batch", "source_counts", "agv_at_dock",
             "transport_fleet", "fleet", "metrics", "acceptance",
-            "scenario_context")
+            "path_reuse", "scenario_context")
     compact = {key: summary[key] for key in keys if key in summary}
     process_model = summary.get("process_model") or {}
     if process_model:

@@ -45,7 +45,8 @@ SCENE_PROFILE_VERSION = "v1_scene_profile_20261127"
 # 递增. 它不写入工件、订单或数据库, 只出现在预检报告.
 SCENARIO_EXTENSION_POLICY_VERSION = "v1_scenario_extension_20261127"
 # 声明式场景文件版本; 只随场景 JSON 字段/默认值/校验语义变化递增.
-SCENARIO_SPEC_VERSION = "v1_scenario_20261128"
+# 20261128b: ``path_reuse`` 省略时默认 CACHE_THEN_PLAN (上一版默认 off).
+SCENARIO_SPEC_VERSION = "v1_scenario_20261128b"
 # 订单方案目录版本; 只随内置 OrderVariant 定义/生成/分类规则变化递增.
 # 方案创建仍生成普通订单, 不写入 OrderSpec 或 DAG digest.
 ORDER_VARIANT_VERSION = "v1_order_variants_20261122"

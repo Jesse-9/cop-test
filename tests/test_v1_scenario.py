@@ -47,7 +47,7 @@ class _Store:
 
 def _payload(**overrides):
     data = {
-        "schema_version": "v1_scenario_20261128",
+        "schema_version": "v1_scenario_20261128b",
         "scenario_id": "full_flow_default",
         "artifact_id": ARTIFACT_ID,
         "scene_profile": "full_flow",
@@ -98,6 +98,18 @@ def test_parse_accepts_minimal_payload():
     assert spec_data.added_device_ids == ()
     assert spec_data.removed_device_ids == ()
     assert spec_data.record_video is False
+
+
+def test_parse_defaults_path_reuse_to_cache_then_plan():
+    data = _payload()
+    data.pop("path_reuse")
+    spec_data = parse_scenario(data, source="test")
+    assert spec_data.path_reuse == "CACHE_THEN_PLAN"
+    assert spec_data.as_dict()["path_reuse"] == "CACHE_THEN_PLAN"
+
+
+def test_parse_keeps_explicit_path_reuse_off():
+    assert _spec(path_reuse="off").path_reuse == "off"
 
 
 @pytest.mark.parametrize(("override", "code"), [
@@ -219,6 +231,10 @@ def test_run_record_compact_summary_keeps_scenario_context():
     from flexible_factory.persistence.runs import _compact_summary
     summary = {
         "scenario": "full_flow",
+        "path_reuse": {
+            "mode": "CACHE_THEN_PLAN",
+            "by_phase": {"PLACING:place": {"replay": 1}},
+        },
         "scenario_context": {
             "scenario_id": "demo",
             "active_device_ids": ["agv_1"],
@@ -227,4 +243,5 @@ def test_run_record_compact_summary_keeps_scenario_context():
     }
     compact = _compact_summary(summary)
     assert compact["scenario"] == "full_flow"
+    assert compact["path_reuse"] == summary["path_reuse"]
     assert compact["scenario_context"] == summary["scenario_context"]

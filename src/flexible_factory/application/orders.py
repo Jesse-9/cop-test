@@ -75,7 +75,7 @@ class OrderRunCommand:
     #: 本次运行的运输车队模式: single | dual; 不写入不可变订单版本/DAG.
     transport_fleet: str = "single"
     #: 固定动作关节路径复用模式; 运行选项, 不写入订单版本/DAG.
-    path_reuse_mode: str = "off"
+    path_reuse_mode: str = "CACHE_THEN_PLAN"
     #: 本次运行是否录制视频; 运行选项, 不写入订单版本/DAG.
     record: bool = False
     #: 启动工件 manifest 判定的场景 profile; 仅用于运行报告追溯.
@@ -658,9 +658,9 @@ class OrderService:
 
     @staticmethod
     def normalize_path_reuse(value: object) -> str:
-        """校验并规范化路径复用模式; 非法值在创建 run 前拒绝."""
+        """校验并规范化路径复用模式; 缺省为 ``CACHE_THEN_PLAN``."""
         from ..simulation.motion.path_library import PATH_REUSE_MODES
-        mode = str(value or "off").strip() or "off"
+        mode = str(value or "CACHE_THEN_PLAN").strip() or "CACHE_THEN_PLAN"
         if mode not in ("off", *PATH_REUSE_MODES):
             raise OrderRunConfigError(
                 f"未知路径复用模式 {value!r}; "
@@ -779,7 +779,7 @@ class OrderService:
     def start(self, order_id: str, version: int, *,
               artifact_id: str = "", max_sim_time: float = 1200.0,
               transport_fleet: str = "single",
-              path_reuse: str = "off", record: bool = False,
+              path_reuse: str = "CACHE_THEN_PLAN", record: bool = False,
               scenario_context: Optional[ScenarioRunContext] = None) -> dict:
         if self.worker is None:
             raise OrderStateError("订单 worker 未配置")
@@ -827,7 +827,7 @@ class OrderService:
                  artifact_id: str = "",
                  max_sim_time: float = 1200.0,
                  transport_fleet: str = "single",
-                 path_reuse: str = "off", record: bool = False,
+                 path_reuse: str = "CACHE_THEN_PLAN", record: bool = False,
                  scenario_context: Optional[ScenarioRunContext] = None) -> dict:
         """CLI/维护入口: 在当前进程同步执行一次订单运行."""
         self._validate_record(record)

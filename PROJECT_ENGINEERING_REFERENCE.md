@@ -238,16 +238,27 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
   `plan_search` / `plan_postprocess` 的兼容导出层；拆分不得改变检查顺序、
   容差、预算或规划算法。
 - `simulation/motion/path_library.py` 只做固定动作关节路径的精确键匹配与
-  JSON 存取（记录版本 `v1_path_record_20261121`）；`path_reuse.py` 提供
+  JSON 存取（记录版本 `v1_path_record_20261128`，旧版
+  `v1_path_record_20261121` 可读不可写）；`path_reuse.py` 提供
   可选 `PLAN_ONLY` / `CACHE_ONLY` / `CACHE_THEN_PLAN` 策略
-  （`v1_path_reuse_20261121`），五臂均只接入 `PLACING` 单目标段。
+  （`v1_path_reuse_20261128`），五臂均接入 `APPROACHING`、`LIFTING`、
+  `TRANSFERRING`、`PLACING`、`RETREATING` 五个最终执行阶段；阶段标识格式
+  为 `<STATE>:<variant>`，变体进入精确键。影子规划/lookahead 不读写路径库。
+  在线规划成功后只挂起记录，控制器完成阶段复核后调用
+  `PathReusePolicy.commit(plan)` 原子写回；失败/被丢弃候选不落库。
   `run`、`order start` 和 `api serve` 均支持 `--path-reuse` /
   `--path-library-root`；订单运行通过 `OrderRunCommand.path_reuse_mode`
   和 `OrderRunnerConfig.path_library_root` 构造策略并传给 coordinator，
-  运行 summary 记录 `path_reuse` 统计。默认 `off`，前端启动对话框默认
-  `CACHE_THEN_PLAN`；启用时通过 `docs/path_library/` 精确匹配，
-  A/C/E 为固定汇，B/D 为 AGV 实测托盘汇、托盘变化时回退在线规划。
-  运行报告按臂记录 `lookup/replay/fallback/planner_calls` 和墙钟。
+  运行 summary 记录 `path_reuse` 统计（含 `by_phase`）。默认
+  `CACHE_THEN_PLAN`（CLI/API/订单/场景文件），显式 `off` 关闭；启用时通过
+  `docs/path_library/` 精确匹配，A/C/E 为固定汇，B/D 为 AGV 实测托盘汇、
+  托盘变化时回退在线规划。运行报告按臂/阶段记录
+  `lookup/replay/fallback/planner_calls`、写入/复核拒绝计数和墙钟。
+  2026-11-29 dual `full_flow` 对照：第二次 49 次查找中 15 次回放，规划墙钟
+  321.1→265.8 s，但总仿真时间 285.7→292.2 s 未降；`APPROACHING`/`LIFTING`
+  因实测位姿/起点变化全部回退，命中率不外推。
+  `tools/compare_path_reuse_runs.py` 只读运行报告，输出按阶段/按状态对比；
+  不连接仿真。
   不新增 `config*.py` 常量，不改 `config_digest()`/`layout_digest()`；
   记录不得保存 CoppeliaSim 句柄或旧 context，回放不得取消执行期联锁。
 - `application/recording.py` 是运行录像的唯一边路（版本
@@ -276,6 +287,7 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
   在启动前报告 `缺少可用候选设备`。预检不修改 `RunCoordinator`、资源锁或
   `sim.step()` 所有权。
 - `scenarios/<scenario_id>.json` 是声明式场景输入（`SCENARIO_SPEC_VERSION`）；
+  `path_reuse` 省略时默认 `CACHE_THEN_PLAN`，显式 `off` 关闭；
   `application/scenario.py` 严格解析并由 `application/catalog_projection.py`
   生成不可变投影目录（baseline + add - remove，候选过滤），CLI 为
   `scenario validate` / `scenario run`。`devices.add` 只接受已登记且已绑定、
@@ -382,7 +394,7 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
 | `RUN_SNAPSHOT_VERSION` | `v1_run_snapshot_20261127c` | 快照新增 `devices` 设备目录投影；运行快照字段/事件顺序变化必须递增 |
 | `SCENE_PROFILE_VERSION` | `v1_scene_profile_20261127` | profile 能力清单增加只读 `devices` 设备实例投影；不进入工件/DAG digest |
 | `SCENARIO_EXTENSION_POLICY_VERSION` | `v1_scenario_extension_20261127` | 设备增删预检语义；只随 `removed_device_ids`/候选可用性规则变化递增 |
-| `SCENARIO_SPEC_VERSION` | `v1_scenario_20261128` | 场景 JSON 字段/默认值/校验语义；不写入工件、订单或 DAG digest |
+| `SCENARIO_SPEC_VERSION` | `v1_scenario_20261128b` | 场景 JSON 字段/默认值/校验语义；`path_reuse` 省略默认 `CACHE_THEN_PLAN`；不写入工件、订单或 DAG digest |
 | `config_digest()` | 冻结值 | 规范名从摘要排除，旧 `STAGE*` 名保留；命名迁移不得改变既有工件摘要 |
 
 不新增 `SCENE_CONTRACT_VERSION` 或产品版本，是因为本次没有改变场景拓扑、
@@ -486,14 +498,19 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   [运行记录报告](docs/implementation/reports/data-platform/v1-run-record-persistence.md)。
 - 运动规划计时与路径复用：离线
   `tests/test_v1_motion_path_reuse.py`、`tests/test_v1_path_reuse_options.py`
-  覆盖精确键、损坏记录、起点/分支容差、三种模式、按臂统计、CLI/运行参数和
-  路径库预检；`tests/test_v1_path_library_artifacts.py` 校验
-  `docs/path_library` 的实际记录。`MotionPlan.timings` 记录搜索/复核/
+  覆盖精确键、损坏/旧版记录、起点/分支容差、三种模式、多目标回放、
+  阶段复核后提交、按臂/按阶段统计、CLI/运行参数和路径库预检；
+  `tests/test_v1_motion_transfer_trajectory.py` 覆盖转运变体只提交最终接受
+  路径和 lookahead 不读写缓存；`tests/test_v1_arm_executor_path_reuse.py`
+  确认 `ArmExecutor` 向非 `PLACING` 阶段控制器注入策略；
+  `tests/test_v1_path_library_artifacts.py`
+  校验 `docs/path_library` 的实际记录。`MotionPlan.timings` 记录搜索/复核/
   后处理墙钟。focused 仿真（需要 `FLEXIBLE_FACTORY_SIM=1` 和
-  CoppeliaSim 4.10）保留 `tests/test_v1_stage2_arm_sim.py -k path_reuse`；
-  全臂 `full_flow` 由两次 CLI 运行承担（`PLAN_ONLY` 生成、`CACHE_THEN_PLAN`
-  使用）。A/C/E 固定汇预期精确命中；B/D AGV 托盘变化时回退。抓取/抬升/
-  转运段、动态目标和 P2/P3 未执行。
+  CoppeliaSim 4.10）保留 `tests/test_v1_stage2_arm_sim.py -k path_reuse`
+  （显式限定 `PLACING` 以保持固定动作回归）。focused 与 dual `full_flow` 实机对照已完成（第二次 15/49 回放，
+  规划墙钟 -55.3 s，总仿真时间未降；single 第二次 attempt 失败保留），
+  见[全阶段路径复用报告](docs/implementation/reports/simulation/v1-all-phase-path-reuse.md)；
+  P2/P3 仍在活动规划。
 - 订单 DAG 纯逻辑/API 测试（不需要 CoppeliaSim）：
   `tests/test_v1_order_foundation.py`（契约/校验/编译/digest）、
   `tests/test_v1_order_failure_isolation.py`（NODE/GLOBAL 与收敛）、

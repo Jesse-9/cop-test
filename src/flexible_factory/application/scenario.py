@@ -72,7 +72,8 @@ class ScenarioSpec:
     order_version: int
     transport_fleet: str = "single"
     max_sim_time: float = 1200.0
-    path_reuse: str = "off"
+    #: 场景文件省略时默认启用缓存; 显式 "off" 仍可关闭.
+    path_reuse: str = "CACHE_THEN_PLAN"
     record_video: bool = False
     added_device_ids: tuple[str, ...] = ()
     removed_device_ids: tuple[str, ...] = ()
@@ -226,7 +227,7 @@ def parse_scenario(data: object, *, source: str = "") -> ScenarioSpec:
         raise _invalid(
             f"transport_fleet 未知: {transport_fleet!r}; "
             f"允许 {list(FLEET_MODES)}")
-    path_reuse = data.get("path_reuse", "off")
+    path_reuse = data.get("path_reuse", "CACHE_THEN_PLAN")
     if path_reuse not in _PATH_REUSE_CHOICES:
         raise _invalid(
             f"path_reuse 未知: {path_reuse!r}; "

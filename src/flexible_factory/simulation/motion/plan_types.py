@@ -286,6 +286,10 @@ class MotionPlan:
     plan_source: str = ""
     # 回放来源、命中的记录 ID 和 PR_* 阶段; 在线计划为空.
     replay: dict = field(default_factory=dict)
+    # 路径复用: 在线规划成功但尚未通过阶段接受的待写记录; 不序列化.
+    # 控制器完成阶段复核后调用 PathReusePolicy.commit(plan) 写入.
+    pending_path_record: Optional[object] = field(
+        default=None, repr=False, compare=False)
 
     @property
     def ok(self) -> bool:

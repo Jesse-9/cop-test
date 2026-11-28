@@ -13,12 +13,19 @@ import math
 from flexible_factory.simulation import config_base as base
 from flexible_factory.simulation.unit_controller_base import UnitTaskState
 from flexible_factory.simulation import config_motion as cfg
-from flexible_factory.simulation.motion.path_planning import MotionPlan, PlanStatus
-from flexible_factory.simulation.unit_controller_motion import (MotionUnitController, lift_pose,
-                                    pre_place_pose)
+from flexible_factory.simulation.motion.path_library import PathLibrary
+from flexible_factory.simulation.motion.path_planning import (MotionPlan,
+                                                              MotionSegment,
+                                                              PlanStatus)
+from flexible_factory.simulation.motion.path_reuse import PathReusePolicy
+from flexible_factory.simulation.unit_controller import FlowUnitController
+from flexible_factory.simulation.unit_controller_motion import (
+    MotionUnitController, lift_pose, pre_place_pose)
 
 PLACE = [-0.2, 1.2, 0.4, 0.0, 0.0, 0.0, 1.0]
 START_TCP = [-0.3, 0.0, cfg.TRANSFER_HEIGHT, 0.0, 0.0, 0.0, 1.0]
+# 远离腕部奇异边界的起点, 供路径回放 (q[4] 非 0/π) 使用.
+TRANSFER_START_Q = [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
 
 
 class FakeMaterials:
@@ -66,6 +73,29 @@ class FakePlanner:
                                              for w in self.waypoints],
                           contexts=[context] * len(self.waypoints),
                           message=message)
+
+
+class SegmentedPlanner(FakePlanner):
+    """按目标生成分段计划, 供路径记录/回放测试使用."""
+
+    def plan(self, q, goals, context, start_pose=None, **kwargs):
+        self.calls.append({"goals": list(goals), "kwargs": dict(kwargs)})
+        if self.fail_direct and len(goals) == 1:
+            return MotionPlan(PlanStatus.GOAL_CONFIG_INVALID,
+                              message="direct path blocked")
+        waypoints = [list(q)]
+        segments = []
+        for goal in goals:
+            point = list(waypoints[-1])
+            point[0] += 0.05
+            waypoints.append(point)
+            segments.append(MotionSegment(
+                goal.name, waypoints[-2], point, cartesian=goal.cartesian,
+                waypoint_count=1, target_pose=list(goal.pose)))
+        return MotionPlan(
+            PlanStatus.OK, waypoints=waypoints, segments=segments,
+            contexts=[context] * len(waypoints), message="fake plan",
+            goal_pose=list(goals[-1].pose))
 
 
 class FixedHeightChecker:
@@ -446,3 +476,78 @@ def _unit_box():
     from flexible_factory.simulation.motion.contact import LocalBox
     return LocalBox(minimum=(-0.05, -0.05, -0.05),
                     maximum=(0.05, 0.05, 0.05))
+
+
+# ── 路径复用: 转运变体与影子 lookahead ─────────────────────
+
+def test_transferring_commits_only_the_accepted_variant(tmp_path):
+    controller = bare_controller()
+    controller.state = UnitTaskState.TRANSFERRING
+    controller.unit_id = "A"
+    controller.runtime.cup_radius = cfg.CUP_RADIUS_DESIGN
+    controller._pick_box = None
+    controller._place_pose = lambda: list(PLACE)
+    controller.checker = FixedHeightChecker()
+    planner = SegmentedPlanner(fail_direct=True)
+    controller.planner = planner
+    library = PathLibrary(tmp_path)
+    controller._path_reuse = PathReusePolicy(
+        library, "CACHE_THEN_PLAN", scene_artifact_id="v1/test",
+        enabled_units=("A",))
+
+    plan = controller._plan_transfer(TRANSFER_START_Q, START_TCP, "test")
+    assert plan.ok
+    assert plan.transfer_path.startswith("horizontal_detour_")
+    assert plan.pending_path_record is not None
+    assert plan.pending_path_record.key.phase.startswith("TRANSFERRING:")
+    # 只有最终接受的变体被挂起; 提交前不落盘, 失败候选不落库.
+    assert library.count_records("v1/test") == 0
+    controller._commit_path(plan)
+    assert library.count_records("v1/test") == 1
+    directories = sorted(path.name for path in
+                         library.scene_dir("v1/test").iterdir())
+    assert directories == ["TRANSFERRING_horizontal_detour__0.30"]
+
+    # 回放命中后仍执行现有水平高度/姿态复核; 复核拒绝不落库.
+    replay_policy = PathReusePolicy(
+        library, "CACHE_ONLY", scene_artifact_id="v1/test",
+        enabled_units=("A",))
+    controller._path_reuse = replay_policy
+    replay = controller._plan_transfer(TRANSFER_START_Q, START_TCP, "test")
+    assert replay.ok and replay.plan_source == "cache"
+    assert replay.transfer_path == "horizontal_detour_+0.30"
+    assert replay.metrics["horizontal_check"]["ok"] is True
+
+    controller.checker = FixedHeightChecker(
+        height=cfg.TRANSFER_HEIGHT + 0.03)
+    rejected = controller._plan_transfer(TRANSFER_START_Q, START_TCP, "test")
+    assert not rejected.ok
+    assert rejected.status is PlanStatus.PATH_DEVIATION
+    assert rejected.plan_source == "cache"
+    assert rejected.pending_path_record is None
+    assert replay_policy.review_rejected == 1
+    assert library.count_records("v1/test") == 1
+
+
+def test_lift_lookahead_never_reads_or_writes_cache():
+    class BombPolicy:
+        def applies(self, *args, **kwargs):
+            raise AssertionError("lookahead 不得调用路径复用策略")
+
+        def plan(self, *args, **kwargs):
+            raise AssertionError("lookahead 不得调用路径复用策略")
+
+    controller = object.__new__(FlowUnitController)
+    controller.state = UnitTaskState.LIFTING
+    controller.sim_time = 0.0
+    controller._pick_pose = [-0.3, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0]
+    controller._pick_box = _unit_box()
+    controller._place_pose = lambda: list(PLACE)
+    controller.planner = FakePlanner()
+    controller.events = []
+    controller._event = lambda message: controller.events.append(message)
+    controller._path_reuse = BombPolicy()
+
+    plan = controller._plan_lift([0.0] * 6, START_TCP, reuse=False)
+    assert plan.ok
+    assert controller.planner.calls

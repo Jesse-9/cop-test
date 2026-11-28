@@ -160,7 +160,7 @@ def test_arm_a_placing_path_reuse_plan_only_then_cache_only(tmp_path):
         policy1 = PathReusePolicy(
             PathLibrary(library_root), "PLAN_ONLY",
             scene_artifact_id=scene_id, export=True,
-            enabled_units=("A",))
+            enabled_units=("A",), enabled_phases=("PLACING",))
         coordinator1, stored1, drive1, history1 = _run_unit_task(
             ctx1, policy1)
         placing1 = _placing_motion(history1)
@@ -185,6 +185,9 @@ def test_arm_a_placing_path_reuse_plan_only_then_cache_only(tmp_path):
         assert placing1.get("plan_source") == "online"
         assert (placing1.get("replay") or {}).get("export", {}).get(
             "saved") is True
+        assert policy1.export_saved == 1
+        assert policy1.export_failed == 0
+        assert policy1.plan_failed == 0
         assert pos1 <= cfg.EXEC_TCP_POS_TOL, (pos1, ang1)
         assert ang1 <= cfg.EXEC_TCP_ANG_TOL, (pos1, ang1)
         assert (placing1.get("execution") or {}).get(
@@ -196,7 +199,8 @@ def test_arm_a_placing_path_reuse_plan_only_then_cache_only(tmp_path):
         assert scene_id2 == scene_id
         policy2 = PathReusePolicy(
             PathLibrary(library_root), "CACHE_ONLY",
-            scene_artifact_id=scene_id, enabled_units=("A",))
+            scene_artifact_id=scene_id, enabled_units=("A",),
+            enabled_phases=("PLACING",))
         coordinator2, stored2, drive2, history2 = _run_unit_task(
             ctx2, policy2)
         placing2 = _placing_motion(history2)

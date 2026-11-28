@@ -1,0 +1,1295 @@
+{
+  "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+  "batch": {
+    "RAW_A": 1,
+    "RAW_B": 1,
+    "RAW_D": 1
+  },
+  "batch_profile": "default",
+  "case": "v1_all_phase_path_reuse",
+  "date": "2026-11-29",
+  "failed_attempts": [
+    {
+      "run1": {
+        "all_ok": true,
+        "path_reuse": {
+          "by_phase": {
+            "APPROACHING:approach": {
+              "failed": 0,
+              "lookup": 9,
+              "miss": 9,
+              "planner_calls": 9,
+              "rejected": 0,
+              "replay": 0,
+              "write": 9,
+              "write_failed": 0
+            },
+            "LIFTING:cartesian": {
+              "failed": 0,
+              "lookup": 9,
+              "miss": 9,
+              "planner_calls": 9,
+              "rejected": 0,
+              "replay": 0,
+              "write": 9,
+              "write_failed": 0
+            },
+            "PLACING:place": {
+              "failed": 0,
+              "lookup": 9,
+              "miss": 7,
+              "planner_calls": 7,
+              "rejected": 0,
+              "replay": 2,
+              "write": 7,
+              "write_failed": 0
+            },
+            "RETREATING:park": {
+              "failed": 0,
+              "lookup": 2,
+              "miss": 2,
+              "planner_calls": 2,
+              "rejected": 0,
+              "replay": 0,
+              "write": 2,
+              "write_failed": 0
+            },
+            "RETREATING:retreat": {
+              "failed": 0,
+              "lookup": 7,
+              "miss": 7,
+              "planner_calls": 7,
+              "rejected": 0,
+              "replay": 0,
+              "write": 7,
+              "write_failed": 0
+            },
+            "TRANSFERRING:horizontal_detour_+0.30": {
+              "failed": 0,
+              "lookup": 4,
+              "miss": 4,
+              "planner_calls": 4,
+              "rejected": 0,
+              "replay": 0,
+              "write": 4,
+              "write_failed": 0
+            },
+            "TRANSFERRING:horizontal_direct": {
+              "failed": 4,
+              "lookup": 9,
+              "miss": 8,
+              "planner_calls": 8,
+              "rejected": 0,
+              "replay": 1,
+              "write": 4,
+              "write_failed": 0
+            }
+          },
+          "by_unit": {
+            "A": {
+              "export_failed": 0,
+              "export_saved": 10,
+              "fallback": 11,
+              "last_miss_reason": "最近记录 cb743026c6780f7b 差异: payload",
+              "lookup": 11,
+              "lookup_wall_s": 0.0,
+              "plan_failed": 1,
+              "planner_calls": 11,
+              "planner_wall_s": 85.704,
+              "replay": 0,
+              "review_rejected": 0
+            },
+            "B": {
+              "export_failed": 0,
+              "export_saved": 5,
+              "fallback": 5,
+              "last_miss_reason": "最近记录 f5525e14d701d90e 差异: unit,payload,start_digest,targets_digest",
+              "lookup": 5,
+              "lookup_wall_s": 0.015,
+              "plan_failed": 0,
+              "planner_calls": 5,
+              "planner_wall_s": 42.468,
+              "replay": 0,
+              "review_rejected": 0
+            },
+            "C": {
+              "export_failed": 0,
+              "export_saved": 9,
+              "fallback": 11,
+              "last_miss_reason": "最近记录 f5525e14d701d90e 差异: targets_digest",
+              "lookup": 12,
+              "lookup_wall_s": 0.0,
+              "plan_failed": 2,
+              "planner_calls": 11,
+              "planner_wall_s": 91.203,
+              "replay": 1,
+              "review_rejected": 0
+            },
+            "D": {
+              "export_failed": 0,
+              "export_saved": 5,
+              "fallback": 6,
+              "last_miss_reason": "最近记录 3a8db4614109d957 差异: unit,payload,start_digest,targets_digest",
+              "lookup": 6,
+              "lookup_wall_s": 0.0,
+              "plan_failed": 1,
+              "planner_calls": 6,
+              "planner_wall_s": 45.593,
+              "replay": 0,
+              "review_rejected": 0
+            },
+            "E": {
+              "export_failed": 0,
+              "export_saved": 13,
+              "fallback": 13,
+              "last_miss_reason": "最近记录 ba0f760cfa34e1cc 差异: targets_digest",
+              "lookup": 15,
+              "lookup_wall_s": 0.0,
+              "plan_failed": 0,
+              "planner_calls": 13,
+              "planner_wall_s": 56.45,
+              "replay": 2,
+              "review_rejected": 0
+            }
+          },
+          "export": false,
+          "export_failed": 0,
+          "export_saved": 42,
+          "fallback": 46,
+          "last_error": "",
+          "lookup": 49,
+          "lookup_wall_s": 0.015,
+          "mode": "CACHE_THEN_PLAN",
+          "plan_failed": 4,
+          "planner_calls": 46,
+          "planner_wall_s": 321.418,
+          "replay": 3,
+          "review_rejected": 0,
+          "scene": "v1/L5_UFLOW/v005_20261117_110924",
+          "version": "v1_path_reuse_20261128"
+        },
+        "sim_time": 337.2,
+        "steps": 6727,
+        "wall_s": 1297.0
+      },
+      "run1_report": "docs\\implementation\\runs\\v1_run_full_flow_20261128_235729.json",
+      "run2": {
+        "all_ok": false,
+        "failing_task_motions": [
+          {
+            "plan_source": "online",
+            "replay_phases": [
+              "PR_LOOKUP",
+              "PR_PLAN_FALLBACK",
+              "PR_DONE"
+            ],
+            "state": "APPROACHING",
+            "status": "DONE"
+          },
+          {
+            "plan_source": "online",
+            "replay_phases": [
+              "PR_LOOKUP",
+              "PR_PLAN_FALLBACK",
+              "PR_DONE"
+            ],
+            "state": "LIFTING",
+            "status": "DONE"
+          },
+          {
+            "plan_source": "online",
+            "replay_phases": [
+              "PR_LOOKUP",
+              "PR_PLAN_FALLBACK",
+              "PR_DONE"
+            ],
+            "state": "TRANSFERRING",
+            "status": "DONE"
+          },
+          {
+            "plan_source": "online",
+            "replay_phases": [
+              "PR_LOOKUP",
+              "PR_PLAN_FALLBACK",
+              "PR_DONE"
+            ],
+            "state": "PLACING",
+            "status": "DONE"
+          }
+        ],
+        "failure_code": "UNIT_CONTROLLER_FAILURE",
+        "failure_reason": "RELEASE_FAILED: RELEASE_CORRECTION_EXCEEDED: pos=0.0119 m ang=0.0315 rad",
+        "note": "失败发生在 A 臂 RELEASING 的释放修正检查; 该任务前四个运动段均为在线规划, 未使用回放; 抓取接触横向偏差 11.5 mm 导致释放修正 11.9 mm 超限. 该 attempt 未作为通过证据.",
+        "sim_time": 143.55,
+        "steps": 2854,
+        "wall_s": 591.0
+      },
+      "run2_report": "docs\\implementation\\runs\\v1_run_full_flow_20261129_001859.json",
+      "transport_fleet": "single"
+    }
+  ],
+  "focused_placing": {
+    "arm": "A",
+    "command": "FLEXIBLE_FACTORY_SIM=1 python -m pytest -q tests/test_v1_stage2_arm_sim.py -k path_reuse -s",
+    "comparison": {
+      "ang_delta": 1.971063300205923e-06,
+      "pos_delta": 4.693279132697917e-07,
+      "tcp_distance": 9.999999999177334e-07
+    },
+    "run1": {
+      "drive": {
+        "aborted": false,
+        "finished": false,
+        "frozen": false,
+        "sim_time": 47.9,
+        "steps": 958,
+        "stop_reason": "",
+        "wall_s": 160.49
+      },
+      "placing": {
+        "execution_totals": {
+          "commands": 20,
+          "max_step": 0.03754,
+          "points": 81,
+          "profile": {
+            "duration": 4.0,
+            "joints": [
+              {
+                "acc": {
+                  "peak": 0.513525,
+                  "rms": 0.069181
+                },
+                "jerk": {
+                  "peak": 10.270508,
+                  "rms": 1.764131
+                },
+                "joint": 0,
+                "vel": {
+                  "peak": 0.025676,
+                  "rms": 0.003167
+                }
+              },
+              {
+                "acc": {
+                  "peak": 3.892381,
+                  "rms": 1.258
+                },
+                "jerk": {
+                  "peak": 92.063992,
+                  "rms": 36.746456
+                },
+                "joint": 1,
+                "vel": {
+                  "peak": 0.299782,
+                  "rms": 0.068844
+                }
+              },
+              {
+                "acc": {
+                  "peak": 5.756987,
+                  "rms": 2.222348
+                },
+                "jerk": {
+                  "peak": 98.421723,
+                  "rms": 58.944453
+                },
+                "joint": 2,
+                "vel": {
+                  "peak": 0.631628,
+                  "rms": 0.158854
+                }
+              },
+              {
+                "acc": {
+                  "peak": 5.758901,
+                  "rms": 2.502978
+                },
+                "jerk": {
+                  "peak": 99.055348,
+                  "rms": 65.23988
+                },
+                "joint": 3,
+                "vel": {
+                  "peak": 0.750799,
+                  "rms": 0.198616
+                }
+              },
+              {
+                "acc": {
+                  "peak": 0.0,
+                  "rms": 0.0
+                },
+                "jerk": {
+                  "peak": 0.0,
+                  "rms": 0.0
+                },
+                "joint": 4,
+                "vel": {
+                  "peak": 0.0,
+                  "rms": 0.0
+                }
+              },
+              {
+                "acc": {
+                  "peak": 0.513416,
+                  "rms": 0.069176
+                },
+                "jerk": {
+                  "peak": 10.268323,
+                  "rms": 1.76423
+                },
+                "joint": 5,
+                "vel": {
+                  "peak": 0.025671,
+                  "rms": 0.003166
+                }
+              }
+            ],
+            "limits": {
+              "acc": 6.0,
+              "jerk": 100.0,
+              "vel": 1.5
+            },
+            "max": {
+              "acc": 5.758901,
+              "jerk": 99.055348,
+              "vel": 0.750799
+            },
+            "points": 81,
+            "within_limits": {
+              "acc": true,
+              "jerk": true,
+              "vel": true
+            }
+          },
+          "segments": 1,
+          "sim_duration": 4.0,
+          "steps": 81,
+          "tv_total": 1.188462
+        },
+        "export": {
+          "enabled": true,
+          "pending": false,
+          "record_id": "80abb9fdb4ef03f6",
+          "saved": true
+        },
+        "plan_source": "online",
+        "plan_wall_s": 4.906,
+        "record_id": "80abb9fdb4ef03f6",
+        "replay_phases": [
+          "PR_DONE"
+        ],
+        "status": "DONE",
+        "strategy": "lock:direct",
+        "target_error": {
+          "ang": 0.0013678184878677898,
+          "pos": 0.000844590433287048
+        },
+        "timings": {
+          "postprocess_wall_s": 0.844,
+          "search_wall_s": 1.828,
+          "verify_wall_s": 1.453
+        }
+      },
+      "policy": {
+        "export_failed": 0,
+        "export_saved": 1,
+        "fallback": 0,
+        "lookup": 0,
+        "lookup_wall_s": 0.0,
+        "mode": "PLAN_ONLY",
+        "plan_failed": 0,
+        "planner_calls": 1,
+        "planner_wall_s": 4.906,
+        "replay": 0,
+        "review_rejected": 0
+      },
+      "safety_engaged": false,
+      "task_status": "DONE"
+    },
+    "run2": {
+      "drive": {
+        "aborted": false,
+        "finished": false,
+        "frozen": false,
+        "sim_time": 48.05,
+        "steps": 961,
+        "stop_reason": "",
+        "wall_s": 136.31
+      },
+      "placing": {
+        "execution_totals": {
+          "commands": 20,
+          "max_step": 0.03754,
+          "points": 81,
+          "profile": {
+            "duration": 4.0,
+            "joints": [
+              {
+                "acc": {
+                  "peak": 0.513526,
+                  "rms": 0.06919
+                },
+                "jerk": {
+                  "peak": 10.270523,
+                  "rms": 1.764552
+                },
+                "joint": 0,
+                "vel": {
+                  "peak": 0.025676,
+                  "rms": 0.003167
+                }
+              },
+              {
+                "acc": {
+                  "peak": 3.892368,
+                  "rms": 1.257999
+                },
+                "jerk": {
+                  "peak": 92.063127,
+                  "rms": 36.746478
+                },
+                "joint": 1,
+                "vel": {
+                  "peak": 0.299778,
+                  "rms": 0.068844
+                }
+              },
+              {
+                "acc": {
+                  "peak": 5.754855,
+                  "rms": 2.222469
+                },
+                "jerk": {
+                  "peak": 98.384452,
+                  "rms": 58.946842
+                },
+                "joint": 2,
+                "vel": {
+                  "peak": 0.630244,
+                  "rms": 0.159167
+                }
+              },
+              {
+                "acc": {
+                  "peak": 5.758678,
+                  "rms": 2.503005
+                },
+                "jerk": {
+                  "peak": 99.055658,
+                  "rms": 65.239325
+                },
+                "joint": 3,
+                "vel": {
+                  "peak": 0.7508,
+                  "rms": 0.198617
+                }
+              },
+              {
+                "acc": {
+                  "peak": 0.0,
+                  "rms": 0.0
+                },
+                "jerk": {
+                  "peak": 0.0,
+                  "rms": 0.0
+                },
+                "joint": 4,
+                "vel": {
+                  "peak": 0.0,
+                  "rms": 0.0
+                }
+              },
+              {
+                "acc": {
+                  "peak": 0.513479,
+                  "rms": 0.069168
+                },
+                "jerk": {
+                  "peak": 10.269571,
+                  "rms": 1.763624
+                },
+                "joint": 5,
+                "vel": {
+                  "peak": 0.025674,
+                  "rms": 0.003166
+                }
+              }
+            ],
+            "limits": {
+              "acc": 6.0,
+              "jerk": 100.0,
+              "vel": 1.5
+            },
+            "max": {
+              "acc": 5.758678,
+              "jerk": 99.055658,
+              "vel": 0.7508
+            },
+            "points": 81,
+            "within_limits": {
+              "acc": true,
+              "jerk": true,
+              "vel": true
+            }
+          },
+          "segments": 1,
+          "sim_duration": 4.0,
+          "steps": 81,
+          "tv_total": 1.19009
+        },
+        "export": {},
+        "plan_source": "cache",
+        "plan_wall_s": 0.016,
+        "record_id": "80abb9fdb4ef03f6",
+        "replay_phases": [
+          "PR_LOOKUP",
+          "PR_REPLAY",
+          "PR_DONE"
+        ],
+        "status": "DONE",
+        "strategy": "replay",
+        "target_error": {
+          "ang": 0.0013697895511679957,
+          "pos": 0.0008450597612003178
+        },
+        "timings": {
+          "postprocess_wall_s": 0.0,
+          "search_wall_s": 0.0,
+          "verify_wall_s": 0.0
+        }
+      },
+      "policy": {
+        "export_failed": 0,
+        "export_saved": 0,
+        "fallback": 0,
+        "lookup": 1,
+        "lookup_wall_s": 0.0,
+        "mode": "CACHE_ONLY",
+        "plan_failed": 0,
+        "planner_calls": 0,
+        "planner_wall_s": 0.0,
+        "replay": 1,
+        "review_rejected": 0
+      },
+      "safety_engaged": false,
+      "task_status": "DONE"
+    }
+  },
+  "full_flow": {
+    "comparison": {
+      "by_phase": [
+        {
+          "phase": "APPROACHING:approach",
+          "run1": {
+            "failed": 0,
+            "lookup": 9,
+            "miss": 9,
+            "planner_calls": 9,
+            "rejected": 0,
+            "replay": 0,
+            "write": 9,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 0,
+            "lookup": 9,
+            "miss": 9,
+            "planner_calls": 9,
+            "rejected": 0,
+            "replay": 0,
+            "write": 9,
+            "write_failed": 0
+          }
+        },
+        {
+          "phase": "LIFTING:cartesian",
+          "run1": {
+            "failed": 0,
+            "lookup": 9,
+            "miss": 9,
+            "planner_calls": 9,
+            "rejected": 0,
+            "replay": 0,
+            "write": 9,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 0,
+            "lookup": 9,
+            "miss": 9,
+            "planner_calls": 9,
+            "rejected": 0,
+            "replay": 0,
+            "write": 9,
+            "write_failed": 0
+          }
+        },
+        {
+          "phase": "PLACING:place",
+          "run1": {
+            "failed": 0,
+            "lookup": 9,
+            "miss": 7,
+            "planner_calls": 7,
+            "rejected": 0,
+            "replay": 2,
+            "write": 7,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 0,
+            "lookup": 9,
+            "miss": 2,
+            "planner_calls": 2,
+            "rejected": 0,
+            "replay": 7,
+            "write": 2,
+            "write_failed": 0
+          }
+        },
+        {
+          "phase": "RETREATING:park",
+          "run1": {
+            "failed": 0,
+            "lookup": 2,
+            "miss": 2,
+            "planner_calls": 2,
+            "rejected": 0,
+            "replay": 0,
+            "write": 2,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 0,
+            "lookup": 2,
+            "miss": 1,
+            "planner_calls": 1,
+            "rejected": 0,
+            "replay": 1,
+            "write": 1,
+            "write_failed": 0
+          }
+        },
+        {
+          "phase": "RETREATING:retreat",
+          "run1": {
+            "failed": 0,
+            "lookup": 7,
+            "miss": 7,
+            "planner_calls": 7,
+            "rejected": 0,
+            "replay": 0,
+            "write": 7,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 0,
+            "lookup": 7,
+            "miss": 3,
+            "planner_calls": 3,
+            "rejected": 0,
+            "replay": 4,
+            "write": 3,
+            "write_failed": 0
+          }
+        },
+        {
+          "phase": "TRANSFERRING:horizontal_detour_+0.30",
+          "run1": {
+            "failed": 0,
+            "lookup": 4,
+            "miss": 4,
+            "planner_calls": 4,
+            "rejected": 0,
+            "replay": 0,
+            "write": 4,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 0,
+            "lookup": 4,
+            "miss": 4,
+            "planner_calls": 4,
+            "rejected": 0,
+            "replay": 0,
+            "write": 4,
+            "write_failed": 0
+          }
+        },
+        {
+          "phase": "TRANSFERRING:horizontal_direct",
+          "run1": {
+            "failed": 4,
+            "lookup": 9,
+            "miss": 8,
+            "planner_calls": 8,
+            "rejected": 0,
+            "replay": 1,
+            "write": 4,
+            "write_failed": 0
+          },
+          "run2": {
+            "failed": 4,
+            "lookup": 9,
+            "miss": 6,
+            "planner_calls": 6,
+            "rejected": 0,
+            "replay": 3,
+            "write": 2,
+            "write_failed": 0
+          }
+        }
+      ],
+      "planner_wall_saved_s": 55.293,
+      "run1_export_saved": 42,
+      "run1_fallback": 46,
+      "run1_lookup": 49,
+      "run1_planner_calls": 46,
+      "run1_planner_wall_s": 321.075,
+      "run1_replay": 3,
+      "run2_export_saved": 30,
+      "run2_fallback": 34,
+      "run2_lookup": 49,
+      "run2_lookup_wall_s": 0.0,
+      "run2_planner_calls": 34,
+      "run2_planner_wall_s": 265.782,
+      "run2_replay": 15
+    },
+    "path_library_root": "docs\\implementation\\runs\\all_phase_library_dual_20261129",
+    "run1": {
+      "acceptance": {
+        "aborted": false,
+        "any_safety_latch": false,
+        "final_count": 1,
+        "frozen": false,
+        "ok": true,
+        "order_status": "SUCCEEDED",
+        "tasks_done": true
+      },
+      "all_ok": true,
+      "by_phase": {
+        "APPROACHING:approach": {
+          "failed": 0,
+          "lookup": 9,
+          "miss": 9,
+          "planner_calls": 9,
+          "rejected": 0,
+          "replay": 0,
+          "write": 9,
+          "write_failed": 0
+        },
+        "LIFTING:cartesian": {
+          "failed": 0,
+          "lookup": 9,
+          "miss": 9,
+          "planner_calls": 9,
+          "rejected": 0,
+          "replay": 0,
+          "write": 9,
+          "write_failed": 0
+        },
+        "PLACING:place": {
+          "failed": 0,
+          "lookup": 9,
+          "miss": 7,
+          "planner_calls": 7,
+          "rejected": 0,
+          "replay": 2,
+          "write": 7,
+          "write_failed": 0
+        },
+        "RETREATING:park": {
+          "failed": 0,
+          "lookup": 2,
+          "miss": 2,
+          "planner_calls": 2,
+          "rejected": 0,
+          "replay": 0,
+          "write": 2,
+          "write_failed": 0
+        },
+        "RETREATING:retreat": {
+          "failed": 0,
+          "lookup": 7,
+          "miss": 7,
+          "planner_calls": 7,
+          "rejected": 0,
+          "replay": 0,
+          "write": 7,
+          "write_failed": 0
+        },
+        "TRANSFERRING:horizontal_detour_+0.30": {
+          "failed": 0,
+          "lookup": 4,
+          "miss": 4,
+          "planner_calls": 4,
+          "rejected": 0,
+          "replay": 0,
+          "write": 4,
+          "write_failed": 0
+        },
+        "TRANSFERRING:horizontal_direct": {
+          "failed": 4,
+          "lookup": 9,
+          "miss": 8,
+          "planner_calls": 8,
+          "rejected": 0,
+          "replay": 1,
+          "write": 4,
+          "write_failed": 0
+        }
+      },
+      "by_unit": {
+        "A": {
+          "export_failed": 0,
+          "export_saved": 10,
+          "fallback": 11,
+          "last_miss_reason": "最近记录 cb743026c6780f7b 差异: payload",
+          "lookup": 11,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 1,
+          "planner_calls": 11,
+          "planner_wall_s": 85.596,
+          "replay": 0,
+          "review_rejected": 0
+        },
+        "B": {
+          "export_failed": 0,
+          "export_saved": 5,
+          "fallback": 5,
+          "last_miss_reason": "最近记录 85b01c008a67260b 差异: unit,payload,start_digest,targets_digest",
+          "lookup": 5,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 0,
+          "planner_calls": 5,
+          "planner_wall_s": 42.234,
+          "replay": 0,
+          "review_rejected": 0
+        },
+        "C": {
+          "export_failed": 0,
+          "export_saved": 9,
+          "fallback": 11,
+          "last_miss_reason": "最近记录 f5525e14d701d90e 差异: targets_digest",
+          "lookup": 12,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 2,
+          "planner_calls": 11,
+          "planner_wall_s": 91.654,
+          "replay": 1,
+          "review_rejected": 0
+        },
+        "D": {
+          "export_failed": 0,
+          "export_saved": 5,
+          "fallback": 6,
+          "last_miss_reason": "场景/阶段目录无记录",
+          "lookup": 6,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 1,
+          "planner_calls": 6,
+          "planner_wall_s": 45.951,
+          "replay": 0,
+          "review_rejected": 0
+        },
+        "E": {
+          "export_failed": 0,
+          "export_saved": 13,
+          "fallback": 13,
+          "last_miss_reason": "最近记录 ba0f760cfa34e1cc 差异: targets_digest",
+          "lookup": 15,
+          "lookup_wall_s": 0.015,
+          "plan_failed": 0,
+          "planner_calls": 13,
+          "planner_wall_s": 55.64,
+          "replay": 2,
+          "review_rejected": 0
+        }
+      },
+      "motion_aggregate": {
+        "by_state": {
+          "APPROACHING": {
+            "cache": 0,
+            "commands": 232,
+            "max_tcp_error_ang": 0.0,
+            "max_tcp_error_pos": 0.001372,
+            "motions": 9,
+            "online": 9,
+            "plan_wall_s": 38.14,
+            "postprocess_wall_s": 5.077,
+            "search_wall_s": 13.032,
+            "sim_duration_s": 72.05,
+            "steps": 1459,
+            "tv_total": 50.62905,
+            "verify_wall_s": 17.344
+          },
+          "LIFTING": {
+            "cache": 0,
+            "commands": 128,
+            "max_tcp_error_ang": 0.002828,
+            "max_tcp_error_pos": 0.000388,
+            "motions": 9,
+            "online": 9,
+            "plan_wall_s": 32.015,
+            "postprocess_wall_s": 4.908,
+            "search_wall_s": 10.703,
+            "sim_duration_s": 26.2,
+            "steps": 533,
+            "tv_total": 8.169929,
+            "verify_wall_s": 12.531
+          },
+          "PLACING": {
+            "cache": 2,
+            "commands": 171,
+            "max_tcp_error_ang": 0.002828,
+            "max_tcp_error_pos": 0.000846,
+            "motions": 9,
+            "online": 7,
+            "plan_wall_s": 30.828,
+            "postprocess_wall_s": 5.017,
+            "search_wall_s": 12.187,
+            "sim_duration_s": 35.3,
+            "steps": 715,
+            "tv_total": 11.267722,
+            "verify_wall_s": 9.219
+          },
+          "RETREATING": {
+            "cache": 0,
+            "commands": 165,
+            "max_tcp_error_ang": 0.0,
+            "max_tcp_error_pos": 0.001172,
+            "motions": 9,
+            "online": 9,
+            "plan_wall_s": 37.904,
+            "postprocess_wall_s": 5.812,
+            "search_wall_s": 12.248,
+            "sim_duration_s": 31.8,
+            "steps": 645,
+            "tv_total": 11.803703,
+            "verify_wall_s": 15.641
+          },
+          "TRANSFERRING": {
+            "cache": 1,
+            "commands": 801,
+            "max_tcp_error_ang": 0.002828,
+            "max_tcp_error_pos": 0.001523,
+            "motions": 9,
+            "online": 8,
+            "plan_wall_s": 169.734,
+            "postprocess_wall_s": 20.189,
+            "search_wall_s": 51.702,
+            "sim_duration_s": 161.4,
+            "steps": 3241,
+            "tv_total": 64.524032,
+            "verify_wall_s": 75.796
+          }
+        },
+        "motion_sources": {
+          "cache": 3,
+          "online": 42
+        }
+      },
+      "path_reuse": {
+        "enabled_phases": [
+          "APPROACHING",
+          "LIFTING",
+          "TRANSFERRING",
+          "PLACING",
+          "RETREATING"
+        ],
+        "export_failed": 0,
+        "export_saved": 42,
+        "fallback": 46,
+        "library_root": "docs\\implementation\\runs\\all_phase_library_dual_20261129",
+        "lookup": 49,
+        "lookup_wall_s": 0.015,
+        "mode": "CACHE_THEN_PLAN",
+        "plan_failed": 4,
+        "planner_calls": 46,
+        "planner_wall_s": 321.075,
+        "record_count": 0,
+        "record_count_after": 42,
+        "replay": 3,
+        "review_rejected": 0,
+        "scene": "v1/L5_UFLOW/v005_20261117_110924"
+      },
+      "sim_time": 285.7,
+      "steps": 5697,
+      "wall_s": 1010.0
+    },
+    "run1_report": "docs\\implementation\\runs\\v1_run_full_flow_20261129_003038.json",
+    "run2": {
+      "acceptance": {
+        "aborted": false,
+        "any_safety_latch": false,
+        "final_count": 1,
+        "frozen": false,
+        "ok": true,
+        "order_status": "SUCCEEDED",
+        "tasks_done": true
+      },
+      "all_ok": true,
+      "by_phase": {
+        "APPROACHING:approach": {
+          "failed": 0,
+          "lookup": 9,
+          "miss": 9,
+          "planner_calls": 9,
+          "rejected": 0,
+          "replay": 0,
+          "write": 9,
+          "write_failed": 0
+        },
+        "LIFTING:cartesian": {
+          "failed": 0,
+          "lookup": 9,
+          "miss": 9,
+          "planner_calls": 9,
+          "rejected": 0,
+          "replay": 0,
+          "write": 9,
+          "write_failed": 0
+        },
+        "PLACING:place": {
+          "failed": 0,
+          "lookup": 9,
+          "miss": 2,
+          "planner_calls": 2,
+          "rejected": 0,
+          "replay": 7,
+          "write": 2,
+          "write_failed": 0
+        },
+        "RETREATING:park": {
+          "failed": 0,
+          "lookup": 2,
+          "miss": 1,
+          "planner_calls": 1,
+          "rejected": 0,
+          "replay": 1,
+          "write": 1,
+          "write_failed": 0
+        },
+        "RETREATING:retreat": {
+          "failed": 0,
+          "lookup": 7,
+          "miss": 3,
+          "planner_calls": 3,
+          "rejected": 0,
+          "replay": 4,
+          "write": 3,
+          "write_failed": 0
+        },
+        "TRANSFERRING:horizontal_detour_+0.30": {
+          "failed": 0,
+          "lookup": 4,
+          "miss": 4,
+          "planner_calls": 4,
+          "rejected": 0,
+          "replay": 0,
+          "write": 4,
+          "write_failed": 0
+        },
+        "TRANSFERRING:horizontal_direct": {
+          "failed": 4,
+          "lookup": 9,
+          "miss": 6,
+          "planner_calls": 6,
+          "rejected": 0,
+          "replay": 3,
+          "write": 2,
+          "write_failed": 0
+        }
+      },
+      "by_unit": {
+        "A": {
+          "export_failed": 0,
+          "export_saved": 8,
+          "fallback": 9,
+          "last_miss_reason": "最近记录 98e1094b7849cb79 差异: start_digest",
+          "lookup": 11,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 1,
+          "planner_calls": 9,
+          "planner_wall_s": 74.735,
+          "replay": 2,
+          "review_rejected": 0
+        },
+        "B": {
+          "export_failed": 0,
+          "export_saved": 5,
+          "fallback": 5,
+          "last_miss_reason": "最近记录 7c31b6f3a99a3a74 差异: start_digest,targets_digest",
+          "lookup": 5,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 0,
+          "planner_calls": 5,
+          "planner_wall_s": 42.44,
+          "replay": 0,
+          "review_rejected": 0
+        },
+        "C": {
+          "export_failed": 0,
+          "export_saved": 6,
+          "fallback": 8,
+          "last_miss_reason": "最近记录 49b1e3e621f6d3a7 差异: targets_digest",
+          "lookup": 12,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 2,
+          "planner_calls": 8,
+          "planner_wall_s": 83.344,
+          "replay": 4,
+          "review_rejected": 0
+        },
+        "D": {
+          "export_failed": 0,
+          "export_saved": 4,
+          "fallback": 5,
+          "last_miss_reason": "最近记录 cd3bc5e3098648b0 差异: targets_digest",
+          "lookup": 6,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 1,
+          "planner_calls": 5,
+          "planner_wall_s": 39.421,
+          "replay": 1,
+          "review_rejected": 0
+        },
+        "E": {
+          "export_failed": 0,
+          "export_saved": 7,
+          "fallback": 7,
+          "last_miss_reason": "最近记录 fd3b5687f71cd11d 差异: targets_digest",
+          "lookup": 15,
+          "lookup_wall_s": 0.0,
+          "plan_failed": 0,
+          "planner_calls": 7,
+          "planner_wall_s": 25.842,
+          "replay": 8,
+          "review_rejected": 0
+        }
+      },
+      "motion_aggregate": {
+        "by_state": {
+          "APPROACHING": {
+            "cache": 0,
+            "commands": 251,
+            "max_tcp_error_ang": 0.001078,
+            "max_tcp_error_pos": 0.001332,
+            "motions": 9,
+            "online": 9,
+            "plan_wall_s": 38.922,
+            "postprocess_wall_s": 5.14,
+            "search_wall_s": 12.768,
+            "sim_duration_s": 78.95,
+            "steps": 1597,
+            "tv_total": 55.918318,
+            "verify_wall_s": 18.313
+          },
+          "LIFTING": {
+            "cache": 0,
+            "commands": 128,
+            "max_tcp_error_ang": 0.002828,
+            "max_tcp_error_pos": 0.000329,
+            "motions": 9,
+            "online": 9,
+            "plan_wall_s": 31.954,
+            "postprocess_wall_s": 4.813,
+            "search_wall_s": 10.673,
+            "sim_duration_s": 26.15,
+            "steps": 532,
+            "tv_total": 8.170283,
+            "verify_wall_s": 12.561
+          },
+          "PLACING": {
+            "cache": 7,
+            "commands": 171,
+            "max_tcp_error_ang": 0.002828,
+            "max_tcp_error_pos": 0.000845,
+            "motions": 9,
+            "online": 2,
+            "plan_wall_s": 10.704,
+            "postprocess_wall_s": 1.577,
+            "search_wall_s": 4.813,
+            "sim_duration_s": 35.3,
+            "steps": 715,
+            "tv_total": 11.254618,
+            "verify_wall_s": 2.923
+          },
+          "RETREATING": {
+            "cache": 5,
+            "commands": 163,
+            "max_tcp_error_ang": 0.0,
+            "max_tcp_error_pos": 0.000874,
+            "motions": 9,
+            "online": 4,
+            "plan_wall_s": 16.906,
+            "postprocess_wall_s": 2.61,
+            "search_wall_s": 5.436,
+            "sim_duration_s": 31.55,
+            "steps": 640,
+            "tv_total": 11.813982,
+            "verify_wall_s": 6.969
+          },
+          "TRANSFERRING": {
+            "cache": 3,
+            "commands": 800,
+            "max_tcp_error_ang": 0.002828,
+            "max_tcp_error_pos": 0.001386,
+            "motions": 9,
+            "online": 6,
+            "plan_wall_s": 154.938,
+            "postprocess_wall_s": 18.407,
+            "search_wall_s": 46.344,
+            "sim_duration_s": 161.15,
+            "steps": 3236,
+            "tv_total": 64.464721,
+            "verify_wall_s": 69.89
+          }
+        },
+        "motion_sources": {
+          "cache": 15,
+          "online": 30
+        }
+      },
+      "path_reuse": {
+        "enabled_phases": [
+          "APPROACHING",
+          "LIFTING",
+          "TRANSFERRING",
+          "PLACING",
+          "RETREATING"
+        ],
+        "export_failed": 0,
+        "export_saved": 30,
+        "fallback": 34,
+        "library_root": "docs\\implementation\\runs\\all_phase_library_dual_20261129",
+        "lookup": 49,
+        "lookup_wall_s": 0.0,
+        "mode": "CACHE_THEN_PLAN",
+        "plan_failed": 4,
+        "planner_calls": 34,
+        "planner_wall_s": 265.782,
+        "record_count": 42,
+        "record_count_after": 72,
+        "replay": 15,
+        "review_rejected": 0,
+        "scene": "v1/L5_UFLOW/v005_20261117_110924"
+      },
+      "sim_time": 292.2,
+      "steps": 5827,
+      "wall_s": 954.0
+    },
+    "run2_report": "docs\\implementation\\runs\\v1_run_full_flow_20261129_004718.json",
+    "transport_fleet": "dual"
+  },
+  "limitations": [
+    "路径键包含起始关节摘要和实测目标；运送带停位/AGV 托盘/抓取位姿变化会造成精确未命中并按 CACHE_THEN_PLAN 回退在线规划。",
+    "dual full_flow 第二次运行 49 次查找中 15 次回放、34 次回退；不能把该命中率外推到其他工件或批次。",
+    "规划墙钟下降 55.3 s，但总仿真时间 285.7→292.2 s 未下降；不声称 full_flow 总耗时必然降低。",
+    "single full_flow 第二次运行在 A 臂 RELEASING 释放修正失败，该任务运动段均为在线规划；作为失败 attempt 保留，不作为缓存通过证据。",
+    "未执行每个阶段单独停止/重启进程的命中对照；同一工件/场景的跨进程回放由 focused A 臂 PLACING 两次新会话覆盖。"
+  ],
+  "scenario": "full_flow",
+  "simulator": "CoppeliaSim 4.10.0.0"
+}

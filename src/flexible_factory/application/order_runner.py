@@ -135,9 +135,10 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
     reuse_info = path_reuse_info(reuse, config.path_library_root)
     if reuse is not None:
         logger.info(
-            "[PATH_REUSE] mode=%s root=%s scene=%s records=%s units=all",
+            "[PATH_REUSE] mode=%s root=%s scene=%s records=%s phases=%s",
             reuse.mode, reuse_info["library_root"],
-            reuse.scene_artifact_id, reuse_info["record_count"])
+            reuse.scene_artifact_id, reuse_info["record_count"],
+            "/".join(reuse_info["enabled_phases"]))
     _client, sim, simIK = connect(config.host, config.port)
     manager = LifecycleManager(
         sim, simIK, host=config.host, port=config.port, actor="order",

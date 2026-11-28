@@ -50,7 +50,7 @@ class ApiError(RuntimeError):
 
 class OrderApiHandler(BaseHTTPRequestHandler):
     service: OrderService
-    default_path_reuse = "off"
+    default_path_reuse = "CACHE_THEN_PLAN"
     default_record = False
     server_version = "flexible-factory-order-api/1.0"
 
@@ -230,7 +230,8 @@ class OrderApiHandler(BaseHTTPRequestHandler):
                 max_sim_time=max_sim_time,
                 transport_fleet=str(body.get("transport_fleet") or "single"),
                 path_reuse=str(body.get("path_reuse")
-                               or self.default_path_reuse or "off"),
+                               or self.default_path_reuse
+                               or "CACHE_THEN_PLAN"),
                 record=record)
             return {"run": result}
         raise ApiError(404, "NOT_FOUND", f"未知订单动作 {action!r}")
@@ -460,11 +461,12 @@ class OrderApiServer:
 
     def __init__(self, service: OrderService, *, host: str = "127.0.0.1",
                  port: int = 8080,
-                 default_path_reuse: str = "off",
+                 default_path_reuse: str = "CACHE_THEN_PLAN",
                  default_record: bool = False) -> None:
         handler = type("BoundOrderApiHandler", (OrderApiHandler,),
                        {"service": service,
-                        "default_path_reuse": str(default_path_reuse or "off"),
+                        "default_path_reuse": str(
+                            default_path_reuse or "CACHE_THEN_PLAN"),
                         "default_record": bool(default_record)})
         self._httpd = ThreadingHTTPServer((str(host), int(port)), handler)
         self._httpd.daemon_threads = True

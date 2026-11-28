@@ -270,7 +270,7 @@ def test_service_passes_path_reuse_mode_to_command(database):
     assert status["dag_digest"] == full_flow_order().dag_digest()
 
 
-def test_service_defaults_path_reuse_off(database):
+def test_service_defaults_path_reuse_to_cache_then_plan(database):
     seen = {}
 
     def runner(command, stop):
@@ -282,7 +282,7 @@ def test_service_defaults_path_reuse_off(database):
     run = service.start("order-full-flow-001", 1,
                         artifact_id="artifact-test")
     service.worker.wait(run["run_id"], timeout=5)
-    assert seen["mode"] == "off"
+    assert seen["mode"] == "CACHE_THEN_PLAN"
 
 
 def test_service_rejects_unknown_path_reuse_before_creating_run(database):

@@ -174,7 +174,7 @@ export function StartRunDialog({
         <Field
           label="路径复用"
           htmlFor="start-path-reuse"
-          hint="仅作用于五臂 PLACING；CACHE_THEN_PLAN 未命中自动在线规划。v005 已有记录，v002/MVP 需先 PLAN_ONLY 生成。"
+          hint="作用于五臂的接近/抬升/转运/放置/撤退五个执行阶段；CACHE_THEN_PLAN 未命中自动在线规划，阶段复核后写回。v005 旧记录仍可回放，首次运行会补齐其余阶段。"
         >
           <select
             id="start-path-reuse"

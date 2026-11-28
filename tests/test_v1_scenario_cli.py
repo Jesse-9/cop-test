@@ -30,19 +30,21 @@ def database(tmp_path) -> Path:
     return path
 
 
-def _scenario_file(tmp_path, *, scenario_id="full_flow_default", **overrides):
+def _scenario_file(tmp_path, *, scenario_id="full_flow_default",
+                   path_reuse="off", **overrides):
     data = {
-        "schema_version": "v1_scenario_20261128",
+        "schema_version": "v1_scenario_20261128b",
         "scenario_id": scenario_id,
         "artifact_id": ARTIFACT_ID,
         "scene_profile": "full_flow",
         "order": {"order_id": "order-full-flow-001", "version": 1},
         "transport_fleet": "single",
         "max_sim_time": 1200.0,
-        "path_reuse": "off",
         "record_video": False,
         "devices": {"add": [], "remove": []},
     }
+    if path_reuse is not None:
+        data["path_reuse"] = path_reuse
     data.update(overrides)
     path = tmp_path / f"{scenario_id}.json"
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -102,6 +104,7 @@ def test_scenario_run_reuses_order_runner_and_projection(
     ])
     assert code == 0, capsys.readouterr().err
     command = seen["command"]
+    assert command.path_reuse_mode == "off"
     assert command.scenario_context.scenario_id == "full_flow_default"
     assert command.scenario_context.removed_device_ids == ("cart_2",)
     assert "cart_2" not in seen["catalog_devices"]
@@ -109,3 +112,28 @@ def test_scenario_run_reuses_order_runner_and_projection(
         row for row in command.compiled.instances
         if row.template_id == "transport_DE")
     assert transport.candidate_device_ids == ["agv_1"]
+
+
+def test_scenario_run_omitted_path_reuse_defaults_to_cache_then_plan(
+        monkeypatch, capsys, tmp_path, database):
+    seen = {}
+
+    def fake_runner(ns, *, catalog=None):
+        def run(command, stop_event):
+            seen["mode"] = command.path_reuse_mode
+            return {
+                "order_status": "SUCCEEDED",
+                "acceptance": {"ok": True, "order_status": "SUCCEEDED"},
+                "operations": {"graph": {"instances": []}},
+                "events": [],
+                "failures": [],
+            }
+        return run
+
+    monkeypatch.setattr(cli, "_order_runner", fake_runner)
+    path = _scenario_file(tmp_path, path_reuse=None)
+    code = cli.main([
+        "scenario", "run", *_args(path, database),
+    ])
+    assert code == 0, capsys.readouterr().err
+    assert seen["mode"] == "CACHE_THEN_PLAN"

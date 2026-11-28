@@ -468,6 +468,13 @@ class MotionUnitController(BaseUnitController):
                 return
             self._branch_anchor = plan.branch_anchor
             totals = (plan.metrics or {}).get("totals", {})
+            record_id = str((plan.replay or {}).get("record_id") or "")
+            record_phase = str((plan.replay or {}).get("phase") or "")
+            record_info = ""
+            if record_id:
+                record_info = f" record={record_id}"
+            if record_phase:
+                record_info += f" phase={record_phase}"
             self._event(
                 f"PLAN {plan.status.value} strategy={plan.strategy} "
                 f"policy={plan.lock_policy} source="
@@ -475,7 +482,10 @@ class MotionUnitController(BaseUnitController):
                 f"segments={len(plan.segments)} "
                 f"samples={plan.samples} points={totals.get('points')} "
                 f"tv={totals.get('tv_total')} "
-                f"wall={plan.wall_s:.2f}s")
+                f"wall={plan.wall_s:.2f}s{record_info}")
+            # 规划结果已通过本阶段复核 (如转运水平高度/姿态); 只有最终接受
+            # 的计划才提交挂起记录, 被丢弃候选不会落库.
+            self._commit_path(plan)
             self._plan = plan
             # 规划预算只约束本次规划/验证; 执行期由执行器的偏差/超时复核
             # 守护, 不继承规划墙钟 (并发运行时长轨迹会被误判为规划超限).
@@ -621,7 +631,7 @@ class MotionUnitController(BaseUnitController):
     # ── 固定路径复用 (P1) ───────────────────────────────────
 
     def _path_reuse_applies(self) -> bool:
-        """只对显式注入策略的试点工位/动作启用, 默认始终 False."""
+        """当前工位/状态是否启用路径复用; 未注入策略时始终 False."""
         policy = getattr(self, "_path_reuse", None)
         if policy is None:
             return False
@@ -647,6 +657,51 @@ class MotionUnitController(BaseUnitController):
             for item in getattr(self, "expected_types", ())))
         return (f"box[{','.join(f'{value:.4f}' for value in values)}];"
                 f"types[{types}]")
+
+    def _plan_with_reuse(self, start_q, goals, context, *, variant: str,
+                         start_pose=None, **plan_kwargs) -> MotionPlan:
+        """在启用的最终执行阶段经复用策略规划; 否则保持原 planner 调用.
+
+        ``variant`` 与当前状态名组成稳定阶段标识 (如
+        ``LIFTING:cartesian``、``TRANSFERRING:horizontal_direct``);
+        它和目标摘要一起进入精确键. 影子规划/lookahead 不得调用本方法.
+        """
+        if not self._path_reuse_applies():
+            return self.planner.plan(start_q, goals, context,
+                                     start_pose=start_pose, **plan_kwargs)
+        return self._path_reuse.plan(
+            self.planner, start_q, goals, context,
+            phase=f"{self.state.name}:{variant}",
+            unit_id=self._reuse_unit_id(), tool=self._tool_id(),
+            payload=self._payload_id(), start_pose=start_pose,
+            **plan_kwargs)
+
+    def _commit_path(self, plan: Optional[MotionPlan]) -> None:
+        """阶段接受后提交挂起的在线规划记录; 回放/失败计划为空操作."""
+        policy = getattr(self, "_path_reuse", None)
+        if policy is None or plan is None:
+            return
+        info = policy.commit(plan)
+        if not info.get("enabled"):
+            return
+        phase = str((plan.replay or {}).get("phase") or self.state.name)
+        if info.get("saved"):
+            self._event(
+                f"PATH_REUSE_COMMIT phase={phase} "
+                f"record={info.get('record_id', '')} "
+                f"path={info.get('path', '')}")
+        elif info.get("error"):
+            self._event(f"PATH_REUSE_COMMIT_FAILED {info['error']}")
+            logger = getattr(self, "logger", None)
+            if logger is not None:
+                logger.warning("[PATH_REUSE] 写入失败: %s", info["error"])
+
+    def _reject_path(self, plan: Optional[MotionPlan], reason: str) -> None:
+        """阶段复核拒绝: 丢弃挂起记录并按阶段计数, 不写入路径库."""
+        policy = getattr(self, "_path_reuse", None)
+        if policy is None or plan is None:
+            return
+        policy.reject(plan, reason)
 
     def _build_plan(self) -> Optional[MotionPlan]:
         rec = self.materials.by_uid(self.uid)
@@ -678,8 +733,9 @@ class MotionUnitController(BaseUnitController):
                 material_pose=list(self._pick_pose),
                 material_box=self._pick_box, carrying=False,
                 cup_radius=self.runtime.cup_radius, snapshot=snapshot)
-            return self.planner.plan(current_q, goals, context,
-                                     start_pose=current_tcp)
+            return self._plan_with_reuse(
+                current_q, goals, context, variant="approach",
+                start_pose=current_tcp)
 
         if state is UnitTaskState.LIFTING:
             if self._pick_pose is None or self._pick_box is None:
@@ -694,8 +750,9 @@ class MotionUnitController(BaseUnitController):
             context = MotionContext(phase="LIFT", target_handle=-1,
                                     carrying=True, snapshot=snapshot,
                                     allow_start_load_contact=True)
-            return self.planner.plan(current_q, goals, context,
-                                     start_pose=current_tcp)
+            return self._plan_with_reuse(
+                current_q, goals, context, variant="lift",
+                start_pose=current_tcp)
 
         if state is UnitTaskState.TRANSFERRING:
             return self._plan_transfer(current_q, current_tcp, snapshot)
@@ -711,16 +768,9 @@ class MotionUnitController(BaseUnitController):
                                     carrying=True, snapshot=snapshot)
             plan_kwargs = {"direct_only": True,
                            "wall_s": cfg.TRANSFER_PLAN_WALL_BUDGET_S}
-            if self._path_reuse_applies():
-                # 首版只在这个固定放置段接入; 未注入策略时保持原调用路径.
-                return self._path_reuse.plan(
-                    self.planner, current_q, goals, context,
-                    phase=f"{state.name}:place",
-                    unit_id=self._reuse_unit_id(),
-                    tool=self._tool_id(), payload=self._payload_id(),
-                    start_pose=current_tcp, **plan_kwargs)
-            return self.planner.plan(current_q, goals, context,
-                                     start_pose=current_tcp, **plan_kwargs)
+            return self._plan_with_reuse(
+                current_q, goals, context, variant="place",
+                start_pose=current_tcp, **plan_kwargs)
 
         if state is MotionTaskState.RETREATING:
             retreat = list(current_tcp)
@@ -741,8 +791,9 @@ class MotionUnitController(BaseUnitController):
                 material_pose=material_pose, material_box=self._pick_box,
                 carrying=False, cup_radius=self.runtime.cup_radius,
                 snapshot=snapshot)
-            return self.planner.plan(current_q, goals, context,
-                                     start_pose=current_tcp)
+            return self._plan_with_reuse(
+                current_q, goals, context, variant="retreat",
+                start_pose=current_tcp)
 
         self._fail(f"NO_PLAN_FOR_STATE: {state}")
         return None
@@ -770,10 +821,10 @@ class MotionUnitController(BaseUnitController):
         best: Optional[MotionPlan] = None
         for name, goals, info in self._transfer_goal_variants(
                 place, current_tcp):
-            plan = self.planner.plan(current_q, goals, context,
-                                     start_pose=current_tcp,
-                                     direct_only=True,
-                                     wall_s=cfg.TRANSFER_PLAN_WALL_BUDGET_S)
+            plan = self._plan_with_reuse(
+                current_q, goals, context, variant=name,
+                start_pose=current_tcp, direct_only=True,
+                wall_s=cfg.TRANSFER_PLAN_WALL_BUDGET_S)
             plan.transfer_path = name
             check = None
             if plan.ok:
@@ -785,6 +836,7 @@ class MotionUnitController(BaseUnitController):
                     plan.status = PlanStatus.QUERY_UNKNOWN
                     plan.message = ("水平转运路径复核查询未知: "
                                     f"{check.get('error')}")
+                    self._reject_path(plan, plan.message)
                 elif not check["ok"]:
                     plan.status = PlanStatus.PATH_DEVIATION
                     plan.message = (
@@ -792,6 +844,7 @@ class MotionUnitController(BaseUnitController):
                         f"ang={check['max_ang']:.4f} rad > "
                         f"{cfg.EXEC_TCP_POS_TOL} m / "
                         f"{cfg.EXEC_TCP_ANG_TOL} rad")
+                    self._reject_path(plan, plan.message)
             totals = (plan.metrics or {}).get("totals", {})
             row = {
                 "variant": name,
