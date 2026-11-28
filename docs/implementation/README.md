@@ -21,7 +21,7 @@
 |---|---|
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](plans/production-flow/v1-stage-05-remaining-work.md) |
 | 仿真模块维护 | [性能（模块命名已实施）](plans/simulation/simulation-code-optimization-remaining.md) |
-| 运动规划效率 | [全阶段路径缓存、P2/P3 与未覆盖运动段](plans/simulation/simulation-motion-planning-performance-remaining.md) |
+| 运动规划效率 | [P2 热点与 P3 贝塞尔](plans/simulation/simulation-motion-planning-performance-remaining.md)（全阶段缓存、计时与实机对照已实施） |
 | 启动性能 | [P4 与剩余计时归因](plans/simulation/v1-startup-performance-optimization-remaining.md) |
 | 数据平台 | [资源目录与知识图谱剩余工作](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) · [数据库仪表盘优化](plans/data-platform/db-dashboard-frontend-optimization.md) · [仪表盘 UI 蓝图](plans/data-platform/db-dashboard-ui-blueprint.md) |
 
@@ -60,7 +60,7 @@
 
 ### 订单编排
 
-订单契约、失败隔离、API/持久化、确定性 planner、前端和限定范围的仿真实机验收。阶段 1–6 的限制和未准入故障以各阶段报告为准；阶段 7 已接入双车运行配置、派工一致性和启动 UI，并在 `v005` 上通过 single 回归、dual 手工订单、dual planner 订单和真实 UI 双车启动；路线并行与 planner UI 启动未验证。阶段 8 已让 planner 使用 single/dual 假设、固定分工和可选静态 ETA 做候选评估与 explain，DAG/运行派工边界不变。阶段 9 增加场景 profile 能力目录、前端按工件过滤物料/模板、planner 直接来料 join 和跨 profile 启动拒绝；CoppeliaSim 实机完成 full_flow 两路线和两个 MVP 产品的 UI run（full_flow 因 single E 臂托盘对位问题使用 dual）。阶段 10 增加 15 个内置订单方案变体（7 个完整路线 + 8 个工序前缀/运输变体），在订单列表页按机械臂/运输/差异直观展示并一键创建普通订单；不自动启动、不新增 DB 迁移。订单运行路径复用已接入 API/CLI/前端启动对话框：前端默认 `CACHE_THEN_PLAN`，`api serve`/`order start` 默认 `off`；只覆盖五臂 `PLACING`，本轮未新增 CoppeliaSim 实机验收。
+订单契约、失败隔离、API/持久化、确定性 planner、前端和限定范围的仿真实机验收。阶段 1–6 的限制和未准入故障以各阶段报告为准；阶段 7 已接入双车运行配置、派工一致性和启动 UI，并在 `v005` 上通过 single 回归、dual 手工订单、dual planner 订单和真实 UI 双车启动；路线并行与 planner UI 启动未验证。阶段 8 已让 planner 使用 single/dual 假设、固定分工和可选静态 ETA 做候选评估与 explain，DAG/运行派工边界不变。阶段 9 增加场景 profile 能力目录、前端按工件过滤物料/模板、planner 直接来料 join 和跨 profile 启动拒绝；CoppeliaSim 实机完成 full_flow 两路线和两个 MVP 产品的 UI run（full_flow 因 single E 臂托盘对位问题使用 dual）。阶段 10 增加 15 个内置订单方案变体（7 个完整路线 + 8 个工序前缀/运输变体），在订单列表页按机械臂/运输/差异直观展示并一键创建普通订单；不自动启动、不新增 DB 迁移。订单运行路径复用已接入 API/CLI/前端启动对话框：默认 `CACHE_THEN_PLAN`，覆盖五臂五个最终执行阶段；dual `full_flow` 实机对照已完成（第二次 49 次查找中 15 次回放，规划墙钟 -55.3 s，总仿真时间未降）；single 第二次 attempt 因既有托盘取料波动失败并保留，见[全阶段路径复用报告](reports/simulation/v1-all-phase-path-reuse.md)。
 
 | 类型 | 文档 |
 |---|---|
@@ -83,13 +83,13 @@
 
 ### 仿真工程
 
-仿真模块职责、代码拆分、运动规划性能、五臂路径回放扩展、运行录像与启动性能计时。
+仿真模块职责、代码拆分、运动规划性能、五臂路径回放、全阶段路径缓存与实机对照、运行录像与启动性能计时。
 
 | 类型 | 文档 |
 |---|---|
 | 活动方案 | [仿真模块代码优化剩余工作](plans/simulation/simulation-code-optimization-remaining.md) · [运动规划效率剩余工作](plans/simulation/simulation-motion-planning-performance-remaining.md) · [启动性能剩余工作](plans/simulation/v1-startup-performance-optimization-remaining.md) |
-| 归档方案 | [仿真模块代码优化完整方案](archive-plans/simulation/simulation-code-optimization-plan.md) · [运动规划性能与路径回放完整方案](archive-plans/simulation/simulation-motion-planning-performance.md) · [五臂路径回放扩展](archive-plans/simulation/v1-all-arm-path-reuse-extension.md) · [启动性能完整方案](archive-plans/simulation/v1-startup-performance-optimization.md) |
-| 报告 | [仿真模块代码优化报告](reports/simulation/v1-simulation-code-optimization.md) · [运动规划性能报告](reports/simulation/v1-motion-planning-performance.md) · [五臂路径回放扩展报告](reports/simulation/v1-all-arm-path-reuse.md) · [运行录像报告](reports/simulation/v1-simulation-recording.md) · [启动性能优化报告](reports/simulation/v1-startup-performance-optimization.md) |
+| 归档方案 | [仿真模块代码优化完整方案](archive-plans/simulation/simulation-code-optimization-plan.md) · [运动规划性能与路径回放完整方案](archive-plans/simulation/simulation-motion-planning-performance.md) · [五臂路径回放扩展](archive-plans/simulation/v1-all-arm-path-reuse-extension.md) · [全阶段路径缓存原文](archive-plans/simulation/simulation-motion-planning-performance-remaining.md) · [启动性能完整方案](archive-plans/simulation/v1-startup-performance-optimization.md) |
+| 报告 | [仿真模块代码优化报告](reports/simulation/v1-simulation-code-optimization.md) · [运动规划性能报告](reports/simulation/v1-motion-planning-performance.md) · [五臂路径回放扩展报告](reports/simulation/v1-all-arm-path-reuse.md) · [全阶段路径复用报告](reports/simulation/v1-all-phase-path-reuse.md) · [运行录像报告](reports/simulation/v1-simulation-recording.md) · [启动性能优化报告](reports/simulation/v1-startup-performance-optimization.md) |
 | 参考 | [仿真模块清单](reference/simulation/simulation-module-inventory.md) |
 | 证据 | [仿真工程证据](evidence/simulation/) |
 

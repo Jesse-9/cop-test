@@ -5,7 +5,7 @@ tags:
   - 类别/案例
   - 难度/中级
 created: 2026-11-10
-updated: 2026-11-28
+updated: 2026-11-29
 status: published
 ---
 
@@ -151,7 +151,7 @@ flexible-factory stop --timeout 20
 | `--catalog-source TEXT` | `code`                     | `code` 使用代码内静态工艺与资源定义（`ProcessCatalog`）；`db` 使用 SQLite 已发布定义，并要求与代码定义等价。                                 |
 | `--catalog-db PATH`     | `var/catalog/catalog.db`   | 目录/运行记录数据库路径。                                                                                            |
 | `--run-records TEXT`    | `on`                       | `on` 或 `off`；控制是否批量写入运行记录。                                                                               |
-| `--path-reuse TEXT`     | `off`                      | `off`、`PLAN_ONLY`、`CACHE_ONLY`、`CACHE_THEN_PLAN`；五臂 `PLACING` 固定路径回放，默认关闭。                              |
+| `--path-reuse TEXT`     | `CACHE_THEN_PLAN`          | `off`、`PLAN_ONLY`、`CACHE_ONLY`、`CACHE_THEN_PLAN`；五臂 `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING` 固定路径回放，`off` 关闭。                              |
 | `--path-library-root PATH` | `docs/path_library`     | 路径记录根目录；不得位于 `docs/scene_artifacts/`。                                                                     |
 
 ```powershell
@@ -340,18 +340,21 @@ flexible-factory order start --order-id order-1 --version 1 --time 700
 
 ```json
 {
-  "schema_version": "v1_scenario_20261128",
+  "schema_version": "v1_scenario_20261128b",
   "scenario_id": "full_flow_with_cart2",
   "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
   "scene_profile": "full_flow",
   "order": {"order_id": "order-full-flow-001", "version": 1},
   "transport_fleet": "dual",
   "max_sim_time": 1200.0,
-  "path_reuse": "off",
+  "path_reuse": "CACHE_THEN_PLAN",
   "record_video": false,
   "devices": {"add": ["cart_2"], "remove": []}
 }
 ```
+
+`path_reuse` 省略时默认 `CACHE_THEN_PLAN`；显式 `"off"` 仍关闭。
+`SCENARIO_SPEC_VERSION = v1_scenario_20261128b` 反映该默认语义变化。
 
 ```powershell
 flexible-factory scenario validate --file .\scenarios\full_flow_with_cart2.json --json
@@ -379,6 +382,8 @@ manifest；全新设备 ID 返回 `SCENARIO_DEVICE_NOT_REGISTERED`/`SCENARIO_DEV
 | `--artifact-root PATH` | 程序默认 v1 场景包根目录 | v1 场景包根目录；也可指向实验工件根（如 assembly_mvp）。 |
 | `--artifact-id TEXT` | `current` | 目录能力查询和运行绑定的默认场景包。 |
 | `--run-records TEXT` | `on`；`on`、`off` | 是否保存运行记录。 |
+| `--path-reuse TEXT` | `CACHE_THEN_PLAN` | 订单运行路径复用服务默认值；请求 body 可覆盖；`off` 关闭。 |
+| `--path-library-root PATH` | `docs/path_library` | 路径记录根目录；不得位于 `docs/scene_artifacts/`。 |
 | `--log PATH` | `flexible_factory.log` | 日志路径。 |
 | `--out-dir PATH` | `docs/implementation/runs` | 报告输出目录。 |
 

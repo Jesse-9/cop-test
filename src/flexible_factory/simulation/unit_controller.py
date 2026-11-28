@@ -667,7 +667,7 @@ class FlowUnitController(StationUnitController):
 
     # ── 抬升规划 ────────────────────────────────────────────
 
-    def _plan_lift(self, current_q, current_tcp):
+    def _plan_lift(self, current_q, current_tcp, *, reuse: bool = True):
         """LIFTING: 垂直直连抬升, 失败时使用既有局部回退.
 
         D 工位取料点在水平方向较远, 竖直笛卡尔抬升的关节插值偏差约
@@ -676,28 +676,55 @@ class FlowUnitController(StationUnitController):
         和 q0 锁. AGV 卸货点的 IK 可能落在镜像肩部解, 锁 q[0] 无解时
         解除锁定, 仍按垂直笛卡尔直线逐层做 IK/限位/碰撞/分支检查.
         不做未检查的关节直赋.
+
+        ``reuse=False`` 供影子链 lookahead 使用: 只调用在线规划器, 不读取
+        或写入路径库, 也不产生待提交记录.
         """
         pick = contact_pose(self._pick_pose, self._pick_box, 0.0)
         lift = lift_pose(pick, self._place_pose()[3:7])
         goals = [Goal("lift", lift, cartesian=True,
                       lock_joint=self._lock_for("lift"))]
+        joint_goals = [Goal("lift", lift, cartesian=False,
+                            lock_joint=self._lock_for("lift"))]
+        free_goals = [Goal("lift", lift, cartesian=True, lock_joint=None)]
         context = MotionContext(
             phase="LIFT", target_handle=-1, carrying=True,
             snapshot=f"LIFT@t{self.sim_time:.2f}",
             allow_start_load_contact=True)
-        plan = self.planner.plan(current_q, goals, context,
-                                 start_pose=current_tcp,
-                                 direct_only=True)
+
+        def attempt(candidate_goals, variant):
+            if not reuse:
+                return self.planner.plan(
+                    current_q, candidate_goals, context,
+                    start_pose=current_tcp, direct_only=True)
+            return self._plan_with_reuse(
+                current_q, candidate_goals, context, variant=variant,
+                start_pose=current_tcp, direct_only=True)
+
+        plan = attempt(goals, "cartesian")
         if plan.ok:
+            return plan
+        if plan.status is PlanStatus.PATH_REPLAY_MISS:
+            # CACHE_ONLY: 笛卡尔记录可能缺失而关节/解锁变体已有记录;
+            # 按既有回退顺序继续精确回放, 不触发在线规划.
+            for variant, candidate_goals in (("joint", joint_goals),
+                                             ("unlocked", free_goals)):
+                fallback = attempt(candidate_goals, variant)
+                if fallback.ok:
+                    fallback.metrics.setdefault("lift_fallback", {
+                        "reason": "cache_miss",
+                        "cartesian_status": plan.status.value,
+                        "cartesian_message": plan.message,
+                    })
+                    self._event(
+                        f"LIFT cache miss: {plan.status.value} -> "
+                        f"{variant} replay")
+                    return fallback
             return plan
         if plan.status in (PlanStatus.GOAL_CONFIG_INVALID,
                            PlanStatus.PATH_DEVIATION) and \
                 "法向插值偏差" in (plan.message or ""):
-            joint_goals = [Goal("lift", lift, cartesian=False,
-                                lock_joint=self._lock_for("lift"))]
-            fallback = self.planner.plan(
-                current_q, joint_goals, context,
-                start_pose=current_tcp, direct_only=True)
+            fallback = attempt(joint_goals, "joint")
             fallback.metrics.setdefault("lift_fallback", {
                 "reason": "cartesian_deviation",
                 "cartesian_status": plan.status.value,
@@ -708,11 +735,7 @@ class FlowUnitController(StationUnitController):
                 f"{fallback.status.value}")
             return fallback
         if plan.status is PlanStatus.JOINT_LOCK_UNAVAILABLE:
-            free_goals = [Goal("lift", lift, cartesian=True,
-                               lock_joint=None)]
-            fallback = self.planner.plan(
-                current_q, free_goals, context,
-                start_pose=current_tcp, direct_only=True)
+            fallback = attempt(free_goals, "unlocked")
             fallback.metrics.setdefault("lift_fallback", {
                 "reason": "joint_lock_unavailable",
                 "cartesian_status": plan.status.value,
@@ -810,7 +833,8 @@ class FlowUnitController(StationUnitController):
         if not descend.ok:
             return False
         pick_q = descend.waypoints[-1]
-        lift = self._plan_lift(pick_q, self.checker.tcp_at(pick_q))
+        lift = self._plan_lift(pick_q, self.checker.tcp_at(pick_q),
+                               reuse=False)
         if lift is None or not lift.ok:
             return False
         lift_q = lift.waypoints[-1]
@@ -870,8 +894,9 @@ class FlowUnitController(StationUnitController):
             context = MotionContext(
                 phase="RETREAT", target_handle=-1, carrying=False,
                 snapshot=f"PARK@t{self.sim_time:.2f}")
-            return self.planner.plan(current_q, goals, context,
-                                     start_pose=current_tcp)
+            return self._plan_with_reuse(
+                current_q, goals, context, variant="park",
+                start_pose=current_tcp)
         return super()._build_plan()
 
     def _vehicle_docked(self) -> bool:

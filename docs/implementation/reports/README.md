@@ -3,7 +3,7 @@ title: 实施报告归档索引
 type: index
 status: current
 created: 2026-11-25
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # 实施报告归档索引
@@ -61,6 +61,7 @@ updated: 2026-11-28
 | [仿真模块代码优化](simulation/v1-simulation-code-optimization.md) | 控制器/runtime/规划器维护 |
 | [运动规划性能](simulation/v1-motion-planning-performance.md) | P0 计时与 P1 路径回放 |
 | [五臂路径回放扩展](simulation/v1-all-arm-path-reuse.md) | 五臂 `PLACING` 实机对照 |
+| [全阶段路径复用](simulation/v1-all-phase-path-reuse.md) | 五阶段缓存、复核后写回、默认启用；focused + dual full_flow 实机对照（15/49 回放），single 失败 attempt 保留 |
 | [启动性能优化](simulation/v1-startup-performance-optimization.md) | P1/P2/P3 与计时 |
 | [运行录像](simulation/v1-simulation-recording.md) | 可选视频录制与接口 |
 

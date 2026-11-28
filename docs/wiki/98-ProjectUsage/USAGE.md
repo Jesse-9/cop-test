@@ -6,7 +6,7 @@ tags:
   - 类别/基础知识
   - 难度/初级
 created: 2026-10-26
-updated: 2026-11-28
+updated: 2026-11-29
 status: published
 sim_version: "4.10+"
 ---
@@ -188,17 +188,17 @@ CLI（不需要 CoppeliaSim 的校验/预览/版本命令）：
         --artifact-id v1/L5_UFLOW/v005_20261117_110924 \
         --transport-fleet dual
 
-    # 可选路径复用 (仅五臂 PLACING; v005 已有记录)
+    # 路径复用默认已启用 (CACHE_THEN_PLAN, 五臂五个执行阶段)
     flexible-factory order start --order-id <id> --version 1 \
-        --artifact-id v1/L5_UFLOW/v005_20261117_110924 \
-        --path-reuse CACHE_THEN_PLAN
+        --artifact-id v1/L5_UFLOW/v005_20261117_110924
+    # 如需关闭: --path-reuse off
 
 HTTP 服务（worker 独占 CoppeliaSim stepping；默认只绑定 127.0.0.1）：
 
     flexible-factory api serve --host 127.0.0.1 --port 8080 \
         --sim-host localhost --sim-port 23000 \
         --artifact-id current --run-records on \
-        --path-reuse off --path-library-root docs/path_library
+        --path-library-root docs/path_library
 
     GET  /api/health
     GET  /api/templates?artifact_id={ref}
@@ -236,9 +236,9 @@ HTTP 服务（worker 独占 CoppeliaSim stepping；默认只绑定 127.0.0.1）�
   返回 422 且不产生 run 记录。
 - `start` 可选 `path_reuse`（`off` / `PLAN_ONLY` / `CACHE_ONLY` /
   `CACHE_THEN_PLAN`）。优先级为请求 body > `api serve --path-reuse` >
-  `off`；前端启动对话框默认 `CACHE_THEN_PLAN`。该值同样是运行配置，不写入
-  订单版本或 DAG digest；未知值返回 422 且不产生 run 记录。路径库根目录
-  只由 `api serve --path-library-root` 配置，客户端不能提交路径。
+  `CACHE_THEN_PLAN`；前端启动对话框默认 `CACHE_THEN_PLAN`。该值同样是运行
+  配置，不写入订单版本或 DAG digest；未知值返回 422 且不产生 run 记录。
+  路径库根目录只由 `api serve --path-library-root` 配置，客户端不能提交路径。
 - 双车固定分工：`agv_1` 承运壳体 B→A 相关物流，`cart_2` 承运支架 D→E 相关
   物流。运行记录/状态/报告返回实际生效的 `transport_fleet`、
   `fleet_policy_version`、车辆分工和每个运输实例选中的车辆。路线资源仍按
@@ -417,17 +417,20 @@ planner 页可选择“规划车队假设”（single/dual）并查看候选的�
 文件放在 `scenarios/<scenario_id>.json`（数据目录，不是 Python 包）。
 
     {
-      "schema_version": "v1_scenario_20261128",
+      "schema_version": "v1_scenario_20261128b",
       "scenario_id": "full_flow_with_cart2",
       "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
       "scene_profile": "full_flow",
       "order": {"order_id": "order-full-flow-001", "version": 1},
       "transport_fleet": "dual",
       "max_sim_time": 1200.0,
-      "path_reuse": "off",
+      "path_reuse": "CACHE_THEN_PLAN",
       "record_video": false,
       "devices": {"add": ["cart_2"], "remove": []}
     }
+
+`path_reuse` 省略时默认 `CACHE_THEN_PLAN`；显式写 `"off"` 仍关闭路径复用。
+`SCENARIO_SPEC_VERSION = v1_scenario_20261128b` 反映该默认语义变化。
 
 先只读预检，再运行：
 
@@ -578,51 +581,73 @@ Browser 使用本地 Neo4j 容器的用户名/密码；SQLite 仪表盘不需要
 `build` 加载父场景并增加 C/D/E 与物流线；`--save` 保存新 v1 版本。
 每次保存创建新版本，不覆盖已验收场景包。
 
-## 固定动作路径回放（五臂 PLACING）
+## 固定动作路径回放（五臂全阶段）
 
-`run`、`order start` 和 `api serve`（含前端订单启动）可选使用已通过最终
-复核的固定动作关节路径，跳过重复 IK/候选搜索。当前只接入五台臂的
-`PLACING` 段；执行期碰撞、偏差、超时和腕部分支联锁不变。命令行默认
-`--path-reuse off`，不改变原有运行；前端启动对话框默认
-`CACHE_THEN_PLAN`。订单运行 summary 的 `path_reuse` 字段记录
-lookup/replay/fallback/planner 墙钟和按臂统计，`off` 时为 `null`。
+`run`、`order start`、`api serve`（含前端订单启动）和场景文件默认使用已通过
+最终复核的固定动作关节路径（`CACHE_THEN_PLAN`），跳过重复 IK/候选搜索。
+覆盖五台臂的 `APPROACHING`、`LIFTING`、`TRANSFERRING`、`PLACING`、
+`RETREATING` 五个最终执行阶段；影子规划与 A 臂 pre_pick 分支 lookahead
+不读写路径库。执行期碰撞、偏差、超时和腕部分支联锁不变。
 
-生成路径记录（v005 工件，五臂在线规划并导出）：
+在线规划成功后记录先挂起；控制器完成该动作现有阶段复核（如转运水平
+高度/姿态）后才写回，失败或被丢弃的候选不落库。命令行默认
+`--path-reuse CACHE_THEN_PLAN`；显式 `--path-reuse off` 关闭全部阶段的缓存。
+订单运行 summary 的 `path_reuse` 字段记录 lookup/replay/miss、
+planner 墙钟、按臂统计和按阶段统计（`by_phase`），`off` 时为 `null`。
+
+首次运行（在线规划并写回；同一命令二次运行即可命中）：
+
+    flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+        --scenario full_flow --run-records off \
+        --out-dir docs/implementation/runs \
+        --log docs/implementation/runs/path_reuse_cache.log
+
+只生成缓存（预热；不改速度/碰撞/执行参数）：
 
     flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
         --scenario full_flow --path-reuse PLAN_ONLY \
-        --path-library-root docs/path_library --run-records off \
-        --out-dir docs/implementation/runs \
-        --log docs/implementation/runs/path_reuse_plan_only.log
+        --path-library-root docs/path_library --run-records off
 
-使用路径记录（全新 CoppeliaSim 进程，同一工件）：
+关闭路径复用：
 
     flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
-        --scenario full_flow --path-reuse CACHE_THEN_PLAN \
-        --path-library-root docs/path_library --run-records off \
-        --out-dir docs/implementation/runs \
-        --log docs/implementation/runs/path_reuse_cache.log
+        --scenario full_flow --path-reuse off
 
 模式：
 
 | 模式 | 行为 |
 |---|---|
-| `off` | 默认；始终在线规划，不读写路径库 |
-| `PLAN_ONLY` | 始终在线规划；成功后导出 `PLACING` 记录 |
-| `CACHE_THEN_PLAN` | 先精确回放；未命中调用一次现有规划器（推荐日常使用） |
-| `CACHE_ONLY` | 只回放；未命中失败（固定动作回归；五臂全启时 B/D 可能按设计未命中） |
+| `CACHE_THEN_PLAN` | 默认；先精确回放，未命中在线规划，阶段复核通过后写回 |
+| `off` | 始终在线规划，不读写路径库 |
+| `PLAN_ONLY` | 始终在线规划；阶段复核通过后导出记录（预热/采集） |
+| `CACHE_ONLY` | 只回放；未命中失败（固定动作回归；全启时 B/D 可能按设计未命中） |
 
-- 路径库目录：`docs/path_library/<scene-slug>/PLACING_place/<path-id>.json`；
-  记录版本 `v1_path_record_20261121`，不保存 CoppeliaSim 句柄或旧 context。
-- 匹配键至少包含场景工件、臂、工具杯口半径、载荷、起始关节、目标摘要和
-  运动配置版本；任一项变化即未命中。
+- 路径库目录：`docs/path_library/<scene-slug>/<phase-slug>/<path-id>.json`，
+  例如 `PLACING_place`、`LIFTING_cartesian`、
+  `TRANSFERRING_horizontal_direct`；记录版本
+  `v1_path_record_20261128`（旧版 `v1_path_record_20261121` 仍可读取），
+  不保存 CoppeliaSim 句柄或旧 context。
+- 匹配键至少包含场景工件、阶段/变体、臂、工具杯口半径、载荷、起始关节、
+  目标序列摘要和运动配置版本；任一项变化即未命中。多目标/多段计划保存
+  完整目标序列并按原段边界回放，回放时按当前 goal 重建逐 waypoint 上下文。
 - A/C/E 的汇是固定交接台/传送带/缓冲，预期精确命中；B/D 的汇是 AGV 实测
-  托盘位姿，托盘变化时 `CACHE_THEN_PLAN` 自动回退。本次不做托盘相对路径
+  托盘位姿，托盘变化时 `CACHE_THEN_PLAN` 自动回退。本方案不做托盘相对路径
   变换或路径平移。
-- 运行报告和 `path_reuse` 统计包含每臂 `lookup/replay/fallback/
-  planner_calls`、查找/规划墙钟和 `last_miss_reason`。
+- 实机 dual `full_flow` 对照（v005，2026-11-29）第二次运行 49 次查找中
+  15 次回放；`APPROACHING`/`LIFTING` 因实测抓取位姿/起点变化全部回退。
+  命中率依赖实测重复性，不外推到其他工件或批次。
+- 运行报告和 `path_reuse` 统计包含每臂与每阶段的
+  `lookup/replay/fallback/planner_calls`、写入/写入失败/复核拒绝计数、
+  查找/规划墙钟和 `last_miss_reason`。
 - 路径库不参与 `config_digest()`/`layout_digest()`；根目录不得位于
   `docs/scene_artifacts/`。删除记录即可回退在线规划。
+- 两次运行报告可离线对比：
+  `python tools/compare_path_reuse_runs.py --run1 <a.json> --run2 <b.json>
+  --out <comparison.json>`，输出按阶段/按状态的命中、回退、规划墙钟、
+  命令数、执行步数和 TCP 终点误差；不连接 CoppeliaSim。
+- 路径键必须含场景工件 ID。`run --no-load` 若当前会话没有工件 ID（例如
+  未保存的 build 场景），默认 `CACHE_THEN_PLAN` 无法形成键，需显式
+  `--path-reuse off` 或先 load/save 一个工件。
 
 ## 运行录像（仿真视频）
 

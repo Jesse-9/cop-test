@@ -869,10 +869,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="车队编制: single=只用 agv_1 (默认); "
                         "dual=agv_1 跑 B→A、cart_2 跑 D→E (需场景含 Cart2)")
     p.add_argument("--path-reuse", choices=["off", *PATH_REUSE_MODES],
-                   default="off",
-                   help="固定动作关节路径复用: off 默认; PLAN_ONLY 只规划并"
-                        "导出; CACHE_ONLY 只回放; CACHE_THEN_PLAN 先回放再"
-                        "回退规划. 五臂 PLACING 试点")
+                   default="CACHE_THEN_PLAN",
+                   help="固定动作关节路径复用: 默认 CACHE_THEN_PLAN (先回放,"
+                        " 未命中在线规划并在阶段复核后写回); off 禁用; "
+                        "PLAN_ONLY 只规划并导出; CACHE_ONLY 只回放. "
+                        "覆盖 APPROACHING/LIFTING/TRANSFERRING/PLACING/"
+                        "RETREATING")
     p.add_argument("--path-library-root",
                    default=str(spec.PATH_LIBRARY_ROOT),
                    help="路径记录根目录; 不得位于场景工件目录内")
@@ -963,9 +965,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--artifact-id", default="current")
     p.add_argument("--run-records", choices=["on", "off"], default="on")
     p.add_argument("--path-reuse", choices=["off", *PATH_REUSE_MODES],
-                   default="off",
-                   help="订单运行固定路径复用默认值: off | PLAN_ONLY | "
-                        "CACHE_ONLY | CACHE_THEN_PLAN; 启动请求可覆盖")
+                   default="CACHE_THEN_PLAN",
+                   help="订单运行路径复用服务默认值: 默认 CACHE_THEN_PLAN; "
+                        "请求 body 可覆盖; off 禁用全部阶段")
     p.add_argument("--path-library-root",
                    default=str(spec.PATH_LIBRARY_ROOT),
                    help="路径记录根目录; 不得位于场景工件目录内")
@@ -1018,10 +1020,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="车队编制: single=只用 agv_1 (默认, 既有验收基线); "
                         "dual=agv_1 跑 B→A、cart_2 跑 D→E (需场景含 Cart2)")
     p.add_argument("--path-reuse", choices=["off", *PATH_REUSE_MODES],
-                   default="off",
-                   help="固定动作关节路径复用: off 默认; PLAN_ONLY 只规划并"
-                        "导出; CACHE_ONLY 只回放; CACHE_THEN_PLAN 先回放再"
-                        "回退规划. 五臂 PLACING 试点")
+                   default="CACHE_THEN_PLAN",
+                   help="固定动作关节路径复用: 默认 CACHE_THEN_PLAN (先回放,"
+                        " 未命中在线规划并在阶段复核后写回); off 禁用; "
+                        "PLAN_ONLY 只规划并导出; CACHE_ONLY 只回放. "
+                        "覆盖 APPROACHING/LIFTING/TRANSFERRING/PLACING/"
+                        "RETREATING")
     p.add_argument("--path-library-root", default=str(spec.PATH_LIBRARY_ROOT),
                    help="路径记录根目录; 不得位于场景工件目录内")
     p.add_argument("--log", default=spec.DEFAULT_LOG_FILE)

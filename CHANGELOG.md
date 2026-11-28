@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- 全阶段固定路径复用（2026-11-28–29）：`PathReusePolicy` 默认接入五臂
+  `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING` 五个最终
+  执行阶段；阶段标识为 `<STATE>:<variant>`（如
+  `TRANSFERRING:horizontal_direct`），变体与目标序列进入精确键。在线规划
+  成功后只生成挂起记录，控制器完成现有阶段复核后调用
+  `PathReusePolicy.commit(plan)` 原子写回；失败/被丢弃候选不落库，转运只
+  提交最终接受变体，影子 lookahead 不读写路径库。记录版本升为
+  `v1_path_record_20261128`（新增可选 `targets` 完整目标序列，旧版
+  `v1_path_record_20261121` 可读不可写），策略版本升为
+  `v1_path_reuse_20261128`。多目标/多段回放按原段边界恢复，并按当前 goal
+  重建逐 waypoint 接触/姿态上下文。`CACHE_THEN_PLAN` 成为 CLI `run`/
+  `order start`/`api serve`/`OrderService`/场景文件默认值，显式 `off` 仍可
+  关闭；`SCENARIO_SPEC_VERSION` 升为 `v1_scenario_20261128b`。运行 summary
+  与运行记录增加按阶段 `lookup/replay/miss/planner/write/rejected` 统计。
+  新增/调整 `tests/test_v1_motion_path_reuse.py`、
+  `test_v1_motion_transfer_trajectory.py`、`test_v1_path_reuse_options.py`、
+  `test_v1_path_library_artifacts.py`、`test_v1_order_runner_units.py`、
+  `test_v1_order_service.py`、`test_v1_arm_executor_path_reuse.py`、
+  `test_v1_scenario*.py`；全量纯测试 916 passed / 8 skipped。`config_digest`/`layout_digest`、`SCHEMA_VERSION`、
+  `SCENE_CONTRACT_VERSION`、产品版本和数据库 schema 不变；已完成 focused
+  A 臂 `PLACING`（规划 4.906→0.016 s、`planner_calls=0`）与 dual
+  `full_flow` 两次实机对照（run2 49 次查找/15 次回放，规划墙钟
+  321.1→265.8 s，但总仿真时间 285.7→292.2 s 未降）；single 第二次 attempt
+  在 A 臂释放修正失败，失败任务运动段均在线，保留为失败 attempt。见
+  `docs/implementation/reports/simulation/v1-all-phase-path-reuse.md` 与
+  `docs/implementation/evidence/simulation/v1_all_phase_path_reuse_20261129.json`。
+
 - 场景文件与 `scenario` CLI（2026-11-28）：新增
   `SCENARIO_SPEC_VERSION = v1_scenario_20261128`、`application/scenario.py`
   （严格 JSON 解析、工件/profile/订单预检）和

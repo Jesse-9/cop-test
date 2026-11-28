@@ -62,11 +62,16 @@ def setup_logger(path: str) -> logging.Logger:
 
 
 def build_path_reuse_policy(
-        mode: str = "off", root: Path | str | None = None,
+        mode: str = "CACHE_THEN_PLAN", root: Path | str | None = None,
         scene_artifact_id: str | None = None, *,
         export: Optional[bool] = None) -> Optional[PathReusePolicy]:
-    """构建运行级路径复用策略; ``off`` 保持原在线规划行为."""
-    mode = str(mode or "off")
+    """构建运行级路径复用策略; ``off`` 保持原在线规划行为.
+
+    默认 ``CACHE_THEN_PLAN``: 五个最终执行阶段先查缓存, 未命中在线规划,
+    阶段接受后写回. ``export`` 只控制 ``PLAN_ONLY`` 的预热导出;
+    ``CACHE_THEN_PLAN`` 未命中始终写回. ``CACHE_ONLY`` 启动前要求场景已有记录.
+    """
+    mode = str(mode or "CACHE_THEN_PLAN")
     if mode == "off":
         return None
     if mode not in PATH_REUSE_MODES:
@@ -91,7 +96,7 @@ def build_path_reuse_policy(
         export = mode == "PLAN_ONLY"
     return PathReusePolicy(
         library, mode, scene_artifact_id=artifact, export=bool(export),
-        enabled_units=None, enabled_phases=("PLACING",))
+        enabled_units=None)
 
 
 def path_reuse_info(policy: Optional[PathReusePolicy],
@@ -111,6 +116,7 @@ def path_reuse_info(policy: Optional[PathReusePolicy],
                           else list(policy.enabled_units)),
         "enabled_phases": list(policy.enabled_phases),
         "export": policy.export,
+        "write_back": policy.write_enabled(),
         "version": policy.stats()["version"],
     }
 
@@ -401,7 +407,7 @@ def run_loaded_scene_v1(sim, simIK, scene, *,
                             pause_ack_event=None, on_start=None,
                             run_id: str | None = None,
                             artifact_id: str | None = None,
-                            path_reuse_mode: str = "off",
+                            path_reuse_mode: str = "CACHE_THEN_PLAN",
                             path_library_root: Path | str | None = None,
                             recording: Optional[RecordingOptions] = None
                             ) -> dict:
@@ -435,9 +441,10 @@ def run_loaded_scene_v1(sim, simIK, scene, *,
     reuse_info = path_reuse_info(path_reuse, path_library_root)
     if path_reuse is not None:
         logger.info(
-            "[PATH_REUSE] mode=%s root=%s scene=%s records=%s units=all",
+            "[PATH_REUSE] mode=%s root=%s scene=%s records=%s phases=%s",
             path_reuse.mode, reuse_info["library_root"],
-            path_reuse.scene_artifact_id, reuse_info["record_count"])
+            path_reuse.scene_artifact_id, reuse_info["record_count"],
+            "/".join(reuse_info["enabled_phases"]))
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     out_dir = Path(out_dir)

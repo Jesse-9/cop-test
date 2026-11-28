@@ -1,11 +1,20 @@
 """path_library.py — 固定动作关节路径记录的精确匹配与 JSON 存取.
 
-首版只保存已通过最终复核的成功 ``MotionPlan``。记录只含静态数值与标识:
-关节 waypoint、语义段名称/点数、起终点、场景工件 ID、机器人/工具/载荷
-标识和运动配置版本; **不保存** CoppeliaSim 句柄、运行期 ``MotionContext``
-或任何会话对象。路径文件独立于 ``.ttt`` 场景工件, 默认布局示例::
+只保存已通过最终复核的成功 ``MotionPlan``。记录只含静态数值与标识:
+关节 waypoint、语义段名称/点数、起终点、目标序列、场景工件 ID、机器人/
+工具/载荷标识和运动配置版本; **不保存** CoppeliaSim 句柄、运行期
+``MotionContext`` 或任何会话对象。路径文件独立于 ``.ttt`` 场景工件,
+默认布局示例::
 
     <root>/<scene-version>/<motion-phase>/<path-id>.json
+
+``phase`` 是“执行状态:路径变体”的稳定标识 (如 ``PLACING:place``、
+``TRANSFERRING:horizontal_direct``)。阶段和变体都进入精确键与路径 ID;
+不新增独立变体字段, 以免改变既有 ``PLACING:place`` 记录的身份。
+
+记录版本 ``v1_path_record_20261128`` 增加可选 ``targets`` (完整目标序列),
+用于多目标/多段记录的诊断与回放校验; 上一版
+``v1_path_record_20261121`` 仍可读取, 但不再写入。新记录只写当前版本.
 
 本模块只做精确键匹配, 不做最近邻、相似路径搜索、平移变换或局部修复。
 文件缺失、JSON 损坏、版本不匹配或键不一致都返回 ``None``, 由调用方决定
@@ -26,7 +35,12 @@ from typing import Optional, Sequence
 from .. import config_motion as cfg
 from .plan_types import Goal, MotionPlan, PlanStatus, _OK_STATUSES
 
-PATH_RECORD_VERSION = "v1_path_record_20261121"
+PATH_RECORD_VERSION = "v1_path_record_20261128"
+# 旧版记录只缺可选 ``targets``; 单目标路径的键与运动语义未变, 可继续精确
+# 回放。写入仍只允许当前版本, 下次 PLAN_ONLY/CACHE_THEN_PLAN 导出会覆盖升级.
+LEGACY_PATH_RECORD_VERSIONS = ("v1_path_record_20261121",)
+SUPPORTED_PATH_RECORD_VERSIONS = (
+    PATH_RECORD_VERSION, *LEGACY_PATH_RECORD_VERSIONS)
 PATH_REUSE_MODES = ("PLAN_ONLY", "CACHE_ONLY", "CACHE_THEN_PLAN")
 
 # 复用阶段名称 (不是业务运动状态); 只写入计划回放证据.
@@ -143,8 +157,8 @@ def start_digest(start_q: Sequence[float],
     return tuple(int(round(value / float(tol))) for value in values)
 
 
-def goals_digest(goals: Sequence[Goal]) -> str:
-    """目标摘要: 名称、位姿、接触/姿态/锁轴与 forced_q 任一变化即不匹配."""
+def goal_rows(goals: Sequence[Goal]) -> list[dict]:
+    """目标序列的规范化行; 摘要与记录中的 ``targets`` 共用同一序列化."""
     rows = []
     for goal in goals:
         rows.append({
@@ -162,7 +176,12 @@ def goals_digest(goals: Sequence[Goal]) -> str:
             "forced_q": (None if goal.forced_q is None else
                          [round(float(v), 6) for v in goal.forced_q]),
         })
-    return _digest(rows)[:16]
+    return rows
+
+
+def goals_digest(goals: Sequence[Goal]) -> str:
+    """目标摘要: 名称、位姿、接触/姿态/锁轴与 forced_q 任一变化即不匹配."""
+    return _digest(goal_rows(goals))[:16]
 
 
 def _text(data: dict, name: str) -> str:
@@ -182,6 +201,51 @@ def _numbers(values, name: str) -> list[float]:
     if not all(math.isfinite(value) for value in result):
         raise PathRecordError(f"{name} 含非有限数值")
     return result
+
+
+def _target_rows(rows) -> list[dict]:
+    """读取并规范化记录中的目标序列; 旧版记录没有该字段时返回空表."""
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise PathRecordError("targets 必须是数组")
+    out: list[dict] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise PathRecordError("targets 元素必须是对象")
+        name = row.get("name")
+        if not isinstance(name, str) or not name:
+            raise PathRecordError("target.name 缺失或不是非空字符串")
+        pose = _numbers(row.get("pose"), "target.pose")
+        forced = row.get("forced_q")
+        if forced is not None:
+            forced = _numbers(forced, "target.forced_q")
+        lock_joint = row.get("lock_joint")
+        if lock_joint is not None and (
+                isinstance(lock_joint, bool)
+                or not isinstance(lock_joint, int)):
+            raise PathRecordError("target.lock_joint 不是整数")
+        try:
+            lock_tol = float(row.get("lock_tol", cfg.Q0_LOCK_TOL))
+        except (TypeError, ValueError) as exc:
+            raise PathRecordError("target.lock_tol 无效") from exc
+        out.append({
+            "name": name,
+            "pose": [round(float(v), 6) for v in pose],
+            "cartesian": bool(row.get("cartesian", False)),
+            "allow_target_contact": bool(
+                row.get("allow_target_contact", False)),
+            "final_contact": bool(row.get("final_contact", False)),
+            "strict_orientation": bool(
+                row.get("strict_orientation", False)),
+            "allow_final_load_contact": bool(
+                row.get("allow_final_load_contact", False)),
+            "lock_joint": lock_joint,
+            "lock_tol": round(lock_tol, 9),
+            "forced_q": (None if forced is None else
+                         [round(float(v), 6) for v in forced]),
+        })
+    return out
 
 
 @dataclass(frozen=True)
@@ -255,6 +319,8 @@ class PathRecord:
     lock_policy: str = ""
     locked_segments: list[str] = field(default_factory=list)
     branch_anchor: Optional[str] = None
+    # 完整目标序列; 旧版记录为空表, 回放时仍按当前请求目标重建上下文.
+    targets: list[dict] = field(default_factory=list)
     format_version: str = PATH_RECORD_VERSION
 
     def as_dict(self) -> dict:
@@ -266,6 +332,7 @@ class PathRecord:
             "waypoints": [[round(float(v), 6) for v in q]
                           for q in self.waypoints],
             "segments": [dict(row) for row in self.segments],
+            "targets": [dict(row) for row in self.targets],
             "goal_pose": (None if self.goal_pose is None else
                           [round(float(v), 6) for v in self.goal_pose]),
             "final_contact": bool(self.final_contact),
@@ -283,11 +350,12 @@ class PathRecord:
         if not isinstance(data, dict):
             raise PathRecordError("路径记录必须是对象")
         version = data.get("format_version")
-        if version != PATH_RECORD_VERSION:
+        if version not in SUPPORTED_PATH_RECORD_VERSIONS:
             raise PathRecordError(
-                f"路径记录版本不匹配: {version!r} != "
-                f"{PATH_RECORD_VERSION!r}")
+                f"路径记录版本不匹配: {version!r}; 支持 "
+                f"{list(SUPPORTED_PATH_RECORD_VERSIONS)}")
         key = PathKey.from_dict(data.get("key") or {})
+        targets = _target_rows(data.get("targets"))
         waypoints = [_numbers(row, "waypoint")
                      for row in data.get("waypoints") or []]
         if len(waypoints) < 2:
@@ -387,12 +455,19 @@ class PathRecord:
             locked_segments=[str(value) for value in locked],
             branch_anchor=(None if data.get("branch_anchor") is None
                            else str(data.get("branch_anchor"))),
+            targets=targets,
             format_version=version,
         )
 
 
-def record_from_plan(plan: MotionPlan, key: PathKey) -> Optional[PathRecord]:
-    """把已成功且通过最终复核的计划转成记录; 不一致时返回 ``None``."""
+def record_from_plan(plan: MotionPlan, key: PathKey, *,
+                     goals: Optional[Sequence[Goal]] = None
+                     ) -> Optional[PathRecord]:
+    """把已成功且通过最终复核的计划转成记录; 不一致时返回 ``None``.
+
+    ``goals`` 为本次规划请求的目标序列; 只用于保存 ``targets`` 诊断信息,
+    精确匹配仍由 ``key.targets_digest`` 决定.
+    """
     if not plan.ok or len(plan.waypoints) < 2 or not plan.segments:
         return None
     if plan.plan_source == "cache":
@@ -435,6 +510,7 @@ def record_from_plan(plan: MotionPlan, key: PathKey) -> Optional[PathRecord]:
         lock_policy=str(plan.lock_policy),
         locked_segments=[str(value) for value in plan.locked_segments],
         branch_anchor=plan.branch_anchor,
+        targets=([] if goals is None else goal_rows(goals)),
     )
 
 
@@ -536,6 +612,7 @@ class PathLibrary:
 
 
 __all__ = [
+    "LEGACY_PATH_RECORD_VERSIONS",
     "PATH_RECORD_VERSION",
     "PATH_REUSE_MODES",
     "PR_DONE",
@@ -543,10 +620,12 @@ __all__ = [
     "PR_PHASES",
     "PR_PLAN_FALLBACK",
     "PR_REPLAY",
+    "SUPPORTED_PATH_RECORD_VERSIONS",
     "PathKey",
     "PathLibrary",
     "PathRecord",
     "PathRecordError",
+    "goal_rows",
     "goals_digest",
     "motion_config_version",
     "record_from_plan",

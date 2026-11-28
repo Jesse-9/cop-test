@@ -232,10 +232,9 @@ class ArmExecutor:
         vehicle_id = str(getattr(request, "vehicle_id", "") or "")
         vehicle = (self.comp.get("cart2_vehicle")
                    if vehicle_id == "cart_2" else self.comp["agv"])
+        # 策略逐阶段在控制器内检查 applies(); 这里不做 PLACING 特判,
+        # 否则其余执行阶段无法接入路径复用.
         reuse = self.path_reuse
-        if reuse is not None and not reuse.applies(
-                self.unit_id, UnitTaskState.PLACING.name):
-            reuse = None
         controller = FlowUnitController(
             sim=self.sim, scene=arm.view,
             materials=self.comp["materials"],
