@@ -5,6 +5,9 @@
 [docs/wiki/98-ProjectUsage/USAGE.md](docs/wiki/98-ProjectUsage/USAGE.md)，
 实施与验收见 [v1 产品实施报告](docs/implementation/reports/product/v1-product-implementation.md)。
 
+当前目录结构、H 模块映射、API 入口和完整依赖图见
+[当前项目结构与模块边界](docs/implementation/reference/architecture/project-structure.md)。
+
 ## 1. 产品边界
 
 - 产品：`flexible-factory` 1.0.0；Python 包 `flexible_factory`；唯一入口
@@ -50,7 +53,8 @@ src/flexible_factory/
                      report, orders (service/worker), order_runner, planner,
                      recording（运行录像旁路）, ports（运行记录端口 DTO）,
                      run_snapshot（协调器状态 → 不可变快照）,
-                     acceptance（验收只读投影）
+                     acceptance（验收只读投影）, scenario（场景 JSON 加载/预检）,
+                     catalog_projection（场景设备目录投影）
   api/               本地订单 HTTP adapter（仅传输层）
   cli.py             唯一命令入口
 frontend/            独立 React/TypeScript 订单工作台 (阶段 5);
@@ -271,6 +275,18 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
   存在同名设备会报错；每个仍被工序引用的设备必须有至少一个可用候选，否则
   在启动前报告 `缺少可用候选设备`。预检不修改 `RunCoordinator`、资源锁或
   `sim.step()` 所有权。
+- `scenarios/<scenario_id>.json` 是声明式场景输入（`SCENARIO_SPEC_VERSION`）；
+  `application/scenario.py` 严格解析并由 `application/catalog_projection.py`
+  生成不可变投影目录（baseline + add - remove，候选过滤），CLI 为
+  `scenario validate` / `scenario run`。`devices.add` 只接受已登记且已绑定、
+  且 alias 存在于工件 manifest 的实例；新设备 ID 由 `H-simulation` 另行实现
+  绑定/adapter，场景文件不伪造物理对象。投影目录贯穿订单编译器、runner、
+  `RunCoordinator` 和 `RunSnapshot.devices`；不新增第二 runner 或数据库 schema。
+  `OrderRunCommand` 与运行 summary 用 `scenario_context` 记录 scenario_id、
+  active/added/removed 设备 ID 和策略版本；普通订单运行保持 `None`。
+  2026-11-28 实机：dual `full_flow` 与 `devices.remove: ["cart_2"]` 的
+  bracket-only 场景通过；single `full_flow` 仍在 E 臂 AGV 托盘
+  `APPROACHING` 处失败（既有 single-fleet E 臂托盘限制，不是场景投影回归）。
 - `application/catalog.py` 是 persistence 与领域/场景来源的唯一适配层：
   默认 `full_flow` 仍读代码内默认目录；`run --catalog-source db` 只有数据库
   目录与当前代码目录逐字段等价时才切换，否则拒绝启动。
@@ -366,6 +382,7 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
 | `RUN_SNAPSHOT_VERSION` | `v1_run_snapshot_20261127c` | 快照新增 `devices` 设备目录投影；运行快照字段/事件顺序变化必须递增 |
 | `SCENE_PROFILE_VERSION` | `v1_scene_profile_20261127` | profile 能力清单增加只读 `devices` 设备实例投影；不进入工件/DAG digest |
 | `SCENARIO_EXTENSION_POLICY_VERSION` | `v1_scenario_extension_20261127` | 设备增删预检语义；只随 `removed_device_ids`/候选可用性规则变化递增 |
+| `SCENARIO_SPEC_VERSION` | `v1_scenario_20261128` | 场景 JSON 字段/默认值/校验语义；不写入工件、订单或 DAG digest |
 | `config_digest()` | 冻结值 | 规范名从摘要排除，旧 `STAGE*` 名保留；命名迁移不得改变既有工件摘要 |
 
 不新增 `SCENE_CONTRACT_VERSION` 或产品版本，是因为本次没有改变场景拓扑、

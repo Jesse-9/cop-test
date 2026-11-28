@@ -239,6 +239,9 @@ def run_order_once(config: OrderRunnerConfig, command: "OrderRunCommand",
         summary["run_id"] = command.run_id
         summary["artifact_id"] = command.artifact_id
         summary["scene_profile"] = command.scene_profile
+        summary["scenario_context"] = (
+            None if command.scenario_context is None
+            else command.scenario_context.as_dict())
         summary["active_unit_ids"] = list(unit_ids)
         summary["recording"] = video_info
         summary["all_ok"] = bool(

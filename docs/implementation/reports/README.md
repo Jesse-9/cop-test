@@ -3,7 +3,7 @@ title: 实施报告归档索引
 type: index
 status: current
 created: 2026-11-25
-updated: 2026-11-27
+updated: 2026-11-28
 ---
 
 # 实施报告归档索引
@@ -26,6 +26,7 @@ updated: 2026-11-27
 | [应用编排模块边界整理](architecture/v1-application-module-boundaries.md) | 运行快照端口、验收只读投影、跨层依赖收紧 |
 | [H 模块命名迁移](architecture/v1-h-module-naming-migration.md) | H 模块 ID、职责类名、配置别名、manifest/snapshot 版本 |
 | [场景契约与扩展验收收尾](architecture/v1-scenario-contract-acceptance-closeout.md) | 设备增删预检、profile 设备投影、快照设备投影 |
+| [场景文件与 scenario CLI](architecture/v1-scenario-input-cli.md) | JSON 场景输入、目录投影、validate/run CLI |
 
 ## 生产流程
 

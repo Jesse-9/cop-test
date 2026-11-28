@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- 场景文件与 `scenario` CLI（2026-11-28）：新增
+  `SCENARIO_SPEC_VERSION = v1_scenario_20261128`、`application/scenario.py`
+  （严格 JSON 解析、工件/profile/订单预检）和
+  `application/catalog_projection.py`（baseline + add - remove 的不可变目录投影、
+  候选过滤和原始候选诊断）。CLI 新增 `scenario validate` / `scenario run`；
+  `run` 复用现有 `OrderService`/order runner，不新增第二 worker 或
+  `sim.step()` owner。`ScenarioRunContext` 写入 `OrderRunCommand` 和运行
+  summary；投影目录贯穿订单编译、runner、`RunCoordinator` 和
+  `RunSnapshot.devices`。`devices.add` 只激活已登记、已绑定且工件 alias
+  存在的实例；新设备 ID 返回 `SCENARIO_DEVICE_NOT_REGISTERED`/
+  `SCENARIO_DEVICE_UNBOUND`；`devices.remove` 为逻辑删除，关键能力删除在
+  启动前返回 `SCENARIO_DEVICE_REMOVAL_INVALID`。新增
+  `tests/test_v1_scenario.py`、`test_v1_scenario_cli.py`、
+  `test_v1_catalog_projection.py`（33 passed）；全量纯测试 899 passed /
+  8 skipped。`config_digest`/`layout_digest`、`SCHEMA_VERSION`、
+  `SCENE_CONTRACT_VERSION`、产品版本和数据库 schema 不变；已在 CoppeliaSim 4.10 实机验证：
+  dual full_flow SUCCEEDED（136.3 s，FINAL=1，transport_DE→cart_2）；
+  cart_2 删除 bracket-only 场景 SUCCEEDED（159.15 s，transport_DE→agv_1）；
+  single full_flow 在既有 E 臂 AGV 托盘问题处 ABORTED。见
+  `docs/implementation/reports/architecture/v1-scenario-input-cli.md`。
+
 - 场景契约与扩展验收收尾（2026-11-27）：`ProcessCatalog.validate*` 增加
   显式 `optional_missing_devices`，删除非关键设备后只要工序还有可用候选
   即可通过预检；全部候选被删除时在启动前报告

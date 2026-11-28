@@ -3,7 +3,7 @@ title: 已完成规划归档索引
 type: index
 status: archived
 created: 2026-11-25
-updated: 2026-11-27
+updated: 2026-11-28
 ---
 
 # 已完成规划归档索引
@@ -22,7 +22,8 @@ updated: 2026-11-27
 |---|---|---|---|
 | [应用编排模块边界整理](architecture/application-module-boundaries.md) | implemented（WP0–WP4 选定单元） | [实施报告](../reports/architecture/v1-application-module-boundaries.md) | `SimulationGateway`/`bootstrap`/`use_cases` 等目标方向未实施，见报告 §7 |
 | [H 模块命名与阶段标签迁移](architecture/h-module-naming-migration.md) | implemented（H0–H4；H5 兼容别名保留） | [实施报告](../reports/architecture/v1-h-module-naming-migration.md) | 兼容别名删除条件见报告 §7；未执行 CoppeliaSim 实机验收 |
-| [场景契约与扩展验收收尾](architecture/scenario-contract-acceptance-closeout.md) | implemented（四步；纯逻辑/契约） | [实施报告](../reports/architecture/v1-scenario-contract-acceptance-closeout.md) | 新设备实例物理绑定、`ScenarioSpec` 写入入口和 CLI/HTTP 删除策略未实施，见报告 §6 |
+| [场景契约与扩展验收收尾](architecture/scenario-contract-acceptance-closeout.md) | implemented（四步；纯逻辑/契约） | [实施报告](../reports/architecture/v1-scenario-contract-acceptance-closeout.md) | 设备表、HTTP 场景接口和实机验收未实施；`ScenarioSpec`/CLI 删除策略已由场景文件规划实现 |
+| [扩展场景与设备拓扑边界](architecture/scenario-extension-boundaries.md) | implemented（WP0–WP3；纯逻辑 WP4；2026-11-28 实机 dual/cart_2 删除） | [实施报告](../reports/architecture/v1-scenario-input-cli.md) | 新设备 ID 物理绑定/adapter、HTTP API、设备表未实施；single full_flow 仍受既有 E 臂托盘问题限制 |
 
 ## 生产流程
 

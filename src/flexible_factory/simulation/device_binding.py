@@ -340,9 +340,11 @@ def validate_bindings(catalog: ProcessCatalog, *,
     supports = support_bindings()
     by_id: dict[str, DeviceBinding] = {}
     ignored_bindings: list[str] = []
+    ignored_binding_rows: list[DeviceBinding] = []
     for binding in bindings:
         if binding.device_id in removed:
             ignored_bindings.append(binding.device_id)
+            ignored_binding_rows.append(binding)
             continue
         if binding.device_id in by_id:
             err(f"重复绑定: {binding.device_id!r}")
@@ -491,11 +493,17 @@ def validate_bindings(catalog: ProcessCatalog, *,
         for zone in row.zones:
             if zone not in claimed_zones:
                 claimed_zones.append(zone)
+    ignored_resources = {resource for row in ignored_binding_rows
+                         for resource in row.resources}
+    ignored_zones = {zone for row in ignored_binding_rows
+                     for zone in row.zones}
     unclaimed_resources = [resource
                            for resource in domain_rules.RESOURCE_ORDER
-                           if resource not in claimed_resources]
+                           if resource not in claimed_resources
+                           and resource not in ignored_resources]
     unclaimed_zones = [zone for zone in domain_rules.ZONE_CAPACITY
-                       if zone not in claimed_zones]
+                       if zone not in claimed_zones
+                       and zone not in ignored_zones]
     check("resources_claimed", not unclaimed_resources,
           f"unclaimed={unclaimed_resources}")
     for resource in unclaimed_resources:
@@ -530,6 +538,8 @@ def validate_bindings(catalog: ProcessCatalog, *,
         "devices": len(active_bindings),
         "catalog_devices": len(catalog_ids),
         "ignored_bindings": sorted(ignored_bindings),
+        "ignored_resources": sorted(ignored_resources),
+        "ignored_zones": sorted(ignored_zones),
         "removed_device_ids": sorted(removed),
         "removed_devices_absent": not still_present,
         "supports": len(supports),

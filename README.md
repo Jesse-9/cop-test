@@ -14,6 +14,7 @@ snake_case 包名；核心类使用 `RunCoordinator`/`OperationTask`/
 
 - 安装、ZMQ 连接、场景包操作与 v1 运行流程：[项目使用指南](docs/wiki/98-ProjectUsage/USAGE.md)
 - CLI 全部命令、参数、默认值和示例：[CLI 参数手册](docs/wiki/98-ProjectUsage/CLI_REFERENCE.md)
+- 声明式场景文件与 `scenario validate/run`：[CLI 参数手册](docs/wiki/98-ProjectUsage/CLI_REFERENCE.md#场景文件) · [使用指南](docs/wiki/98-ProjectUsage/USAGE.md#场景文件scenario)
 - 实施方案、基线、报告与证据：[实施资料索引](docs/implementation/README.md)
 - 场景包清单、保护策略、current 指针和迁移规则：[场景包说明](docs/scene_artifacts/README.md)
 - 工程不变量、模块职责和实测陷阱：[工程参考](PROJECT_ENGINEERING_REFERENCE.md)
@@ -44,6 +45,11 @@ snake_case 包名；核心类使用 `RunCoordinator`/`OperationTask`/
 [实施报告](docs/implementation/reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md)。
 
 MCP 和自动故障恢复不在当前 v1 能力范围；安全锁存不会自动清除。
+
+声明式场景文件位于 `scenarios/`，用 `scenario validate` 只读预检、
+`scenario run` 复用现有订单 runner；设备增删只支持已登记且已绑定的实例，
+新设备类型/物理绑定由 `H-simulation` 另行实现，详见
+[CLI 参数手册](docs/wiki/98-ProjectUsage/CLI_REFERENCE.md#场景文件)。
 
 ## 入口与结构
 

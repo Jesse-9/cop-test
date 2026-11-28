@@ -142,7 +142,7 @@ CoppeliaSim 实机验收，不宣称扩展场景已实机通过。
 - **新设备实例的物理绑定注册**：当前 `device_bindings()` 是静态表；给一个
   全新设备 ID（例如 `agv_2`）增加实例仍需要核心提供 `DeviceBinding`、
   场景对象 alias 和执行适配器。该能力超出本收尾规划，留给
-  [扩展场景与设备拓扑边界](../../plans/architecture/scenario-extension-boundaries.md)。
+  [扩展场景与设备拓扑边界](../../archive-plans/architecture/scenario-extension-boundaries.md)。
 - **`ScenarioSpec` / `SceneProfile.devices` 写入入口**：目前 profile 只读
   投影目录设备；场景负责人还不能通过配置文件新增实例或声明删除列表。
 - **CLI/HTTP 删除设备策略**：`validate_scenario_catalog` 是库级预检入口；

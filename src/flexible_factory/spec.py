@@ -44,6 +44,8 @@ SCENE_PROFILE_VERSION = "v1_scene_profile_20261127"
 # 扩展场景设备增删预检策略版本; 只随 removed_device_ids/候选可用性语义变化
 # 递增. 它不写入工件、订单或数据库, 只出现在预检报告.
 SCENARIO_EXTENSION_POLICY_VERSION = "v1_scenario_extension_20261127"
+# 声明式场景文件版本; 只随场景 JSON 字段/默认值/校验语义变化递增.
+SCENARIO_SPEC_VERSION = "v1_scenario_20261128"
 # 订单方案目录版本; 只随内置 OrderVariant 定义/生成/分类规则变化递增.
 # 方案创建仍生成普通订单, 不写入 OrderSpec 或 DAG digest.
 ORDER_VARIANT_VERSION = "v1_order_variants_20261122"

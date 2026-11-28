@@ -5,7 +5,7 @@ tags:
   - 类别/项目管理
   - 类别/实施计划
 created: 2026-11-05
-updated: 2026-11-27
+updated: 2026-11-28
 status: published
 ---
 
@@ -23,7 +23,7 @@ status: published
 | 技术实施方案 | `implementation/plans/{architecture,production-flow,data-platform,simulation}/`（仅未实施）；`implementation/archive-plans/{主题}/`（已完成/部分实施原文件） | 活动规划只写剩余工作包、代码落点、测试门槛和回退条件；归档原文件只供追溯 |
 | 实施报告 | `implementation/reports/{product,architecture,production-flow,order-orchestration,data-platform,simulation}/` | 按产品或业务主题归档实际改动、测试/仿真结果、证据和未覆盖限制；不随规划移动 |
 | 归档报告 | `implementation/archive-reports/` | 被完整取代的报告副本，不作为验收依据 |
-| 技术参考 | `implementation/reference/{data-platform,simulation}/` | 字段盘点、数据库查看与模块职责等实施输入，不作为验收结论 |
+| 技术参考 | `implementation/reference/{architecture,data-platform,simulation}/` | 项目结构、字段盘点、数据库查看与模块职责等实施输入，不作为验收结论 |
 | 验收材料 | `implementation/evidence/{production-flow,order-orchestration,data-platform}/`、`implementation/runs/` | 正式精简证据按主题归档；runs 为被忽略的临时运行输出 |
 
 业务规划回答“建设什么”，实施方案回答“准备如何实现”，实施报告回答“实际完成
@@ -59,9 +59,12 @@ status: published
 
 ## 跨阶段技术主题
 
+当前代码结构的权威参考为[当前项目结构与模块边界](../reference/architecture/project-structure.md)。
+它记录已经实施的模块边界和依赖方向；是否完成某项能力仍以对应实施报告和证据为准。
+
 | 技术方案 | 实施记录 | 当前状态 |
 |---|---|---|
-| [应用编排模块边界整理（归档）](../archive-plans/architecture/application-module-boundaries.md) · [扩展场景与设备拓扑边界](../plans/architecture/scenario-extension-boundaries.md) | 前者实施运行快照 DTO/记录端口、验收只读投影和车队策略导入收紧，见[实施报告](../reports/architecture/v1-application-module-boundaries.md)；后者规划场景 JSON、`scenario validate/run`、已注册设备实例增删接线和验收闭环 | 前者 implemented（WP0–WP4 选定单元；全量纯测试 843 passed / 8 skipped，未执行 CoppeliaSim 验收）；后者 proposed、未实施；planner 拆分已有报告记录，不重复立项 |
+| [应用编排模块边界整理（归档）](../archive-plans/architecture/application-module-boundaries.md) · [扩展场景与设备拓扑边界（归档）](../archive-plans/architecture/scenario-extension-boundaries.md) | 前者实施运行快照 DTO/记录端口、验收只读投影和车队策略导入收紧，见[实施报告](../reports/architecture/v1-application-module-boundaries.md)；后者实施场景 JSON、目录投影、`scenario validate/run`、已注册设备实例增删接线，见[实施报告](../reports/architecture/v1-scenario-input-cli.md) | 两者均 implemented；后者为纯逻辑/契约验收（899 passed / 8 skipped），并在 CoppeliaSim 4.10 实机完成 dual full_flow 与 cart_2 删除 bracket-only 场景（single full_flow 仍受既有 E 臂托盘问题限制）；新设备物理绑定、HTTP API 和设备表未实施 |
 | [H 模块命名与阶段标签迁移（归档）](../archive-plans/architecture/h-module-naming-migration.md) | 引入 `H_MODULE_IDS`/`MODULE_NAMING_VERSION`，核心类改为职责名并保留兼容别名，manifest schema 升到 2.1，运行快照增加模块元数据，见[实施报告](../reports/architecture/v1-h-module-naming-migration.md) | 历史命名迁移 H0–H4 已有实施记录；H5 兼容别名保留，删除条件见报告 §7；全量纯测试 856 passed / 8 skipped，未执行 CoppeliaSim 实机验收；冻结 `config_digest` 与契约 ID 未变 |
 | [场景契约与扩展验收收尾（归档）](../archive-plans/architecture/scenario-contract-acceptance-closeout.md) | 设备增删预检、`SceneCapabilities.devices`、`RunSnapshot.devices` 和 `validate_scenario_catalog`，见[实施报告](../reports/architecture/v1-scenario-contract-acceptance-closeout.md) | implemented（四步纯逻辑/契约验收；全量 866 passed / 8 skipped，未执行 CoppeliaSim 实机验收）；新设备实例物理绑定、`ScenarioSpec` 写入入口和 CLI/HTTP 删除策略未实施，见报告 §6 |
 | [资源目录数据库化与知识图谱（归档）](../archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md) · [剩余工作](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) | [字段盘点](../reference/data-platform/static-catalog-field-inventory.md)、[目录持久化](../reports/data-platform/v1-catalog-persistence.md)、[运行记录](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱导入](../reports/data-platform/v1-knowledge-graph-import.md) | 阶段 0–5 已有实施记录；阶段 6 部分实施；活动规划只保留语义融合、运维、Q5/Q6 |

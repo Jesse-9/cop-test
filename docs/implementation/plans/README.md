@@ -3,7 +3,7 @@ title: 活动规划索引 — 仅未实施工作
 type: index
 status: current
 created: 2026-11-25
-updated: 2026-11-27
+updated: 2026-11-28
 ---
 
 # 活动规划索引 — 仅未实施工作
@@ -37,7 +37,6 @@ flowchart LR
 
 | 主题 | 规划 | 范围 |
 |---|---|---|
-| 架构整理 | [扩展场景与设备拓扑边界](architecture/scenario-extension-boundaries.md) | 场景 JSON + `scenario validate/run` + 设备增删接线；不复制核心调度循环；应用编排边界整理、H 模块命名迁移、场景契约验收收尾已实施并归档 |
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](production-flow/v1-stage-05-remaining-work.md) | WP2/WP3/WP6；WP0/WP1 已实施；WP4/WP5 异常恢复规划已移除 |
 | 仿真模块维护 | [性能](simulation/simulation-code-optimization-remaining.md) | P3 5.3 性能；模块重命名已由 H 模块迁移完成并归档 |
 | 运动规划效率 | [全阶段路径缓存、P2/P3 与未覆盖运动段](simulation/simulation-motion-planning-performance-remaining.md) | 路径缓存从 `PLACING` 扩展到其余执行阶段；多目标/多段、默认值、写回与观测；P2/P3 |
@@ -45,6 +44,9 @@ flowchart LR
 | 数据平台 | [资源目录与知识图谱剩余工作](data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) | 阶段 5.1 语义映射与候选发布（运行记录版本钉住/Q1–Q4 已具备）、阶段 6 运维/Q5/Q6 |
 | 数据平台 | [数据库仪表盘前端优化](data-platform/db-dashboard-frontend-optimization.md) | 提案，未实施 |
 | 数据平台 | [数据库仪表盘 UI 蓝图](data-platform/db-dashboard-ui-blueprint.md) | 提案，未实施 |
+
+当前无活动架构整理规划；应用边界整理、H 模块命名、场景契约收尾和场景文件/
+CLI 已实施并归档，见 [archive-plans/architecture/](../archive-plans/architecture/)。
 
 ## 归档与分类规则
 

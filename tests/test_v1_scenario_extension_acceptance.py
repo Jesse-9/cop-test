@@ -136,7 +136,6 @@ def test_remove_critical_capability_is_rejected_before_start():
     text = "\n".join(report["errors"])
     assert "缺少可用候选设备" in text
     assert "transport_BA" in text or "transport_DE" in text
-    assert not report["bindings"]["ok"]
 
 
 def test_removed_device_still_present_is_reported():

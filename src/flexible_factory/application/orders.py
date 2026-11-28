@@ -44,6 +44,26 @@ TERMINAL_ORDER_STATUSES = ("SUCCEEDED", "PARTIAL_FAILED", "FAILED",
 
 
 @dataclass(frozen=True)
+class ScenarioRunContext:
+    """场景文件运行元数据; 只用于报告/追溯, 不写入订单版本或 DAG digest."""
+
+    scenario_id: str
+    active_device_ids: tuple[str, ...] = ()
+    added_device_ids: tuple[str, ...] = ()
+    removed_device_ids: tuple[str, ...] = ()
+    policy_version: str = ""
+
+    def as_dict(self) -> dict:
+        return {
+            "scenario_id": self.scenario_id,
+            "active_device_ids": list(self.active_device_ids),
+            "added_device_ids": list(self.added_device_ids),
+            "removed_device_ids": list(self.removed_device_ids),
+            "policy_version": self.policy_version,
+        }
+
+
+@dataclass(frozen=True)
 class OrderRunCommand:
     """投递给仿真 worker 的不可变启动命令."""
 
@@ -62,6 +82,8 @@ class OrderRunCommand:
     scene_profile: str = ""
     #: planner 草稿保存时的车队假设 (可为空); 仅用于运行报告对照.
     planner_transport_fleet: str = ""
+    #: 场景文件运行元数据; 普通订单运行保持 None.
+    scenario_context: Optional[ScenarioRunContext] = None
     progress: Optional[Callable[[dict], None]] = field(
         default=None, compare=False, repr=False)
 
@@ -78,6 +100,9 @@ class OrderRunCommand:
             "record": bool(self.record),
             "scene_profile": self.scene_profile,
             "planner_transport_fleet": self.planner_transport_fleet,
+            "scenario_context": (
+                None if self.scenario_context is None
+                else self.scenario_context.as_dict()),
         }
 
 
@@ -754,7 +779,8 @@ class OrderService:
     def start(self, order_id: str, version: int, *,
               artifact_id: str = "", max_sim_time: float = 1200.0,
               transport_fleet: str = "single",
-              path_reuse: str = "off", record: bool = False) -> dict:
+              path_reuse: str = "off", record: bool = False,
+              scenario_context: Optional[ScenarioRunContext] = None) -> dict:
         if self.worker is None:
             raise OrderStateError("订单 worker 未配置")
         self._validate_record(record)
@@ -780,7 +806,8 @@ class OrderService:
             record=bool(record),
             scene_profile=("" if capabilities is None
                            else capabilities.scene_profile),
-            planner_transport_fleet=planner_fleet)
+            planner_transport_fleet=planner_fleet,
+            scenario_context=scenario_context)
         try:
             self.worker.start(command)
         except Exception as exc:
@@ -800,7 +827,8 @@ class OrderService:
                  artifact_id: str = "",
                  max_sim_time: float = 1200.0,
                  transport_fleet: str = "single",
-                 path_reuse: str = "off", record: bool = False) -> dict:
+                 path_reuse: str = "off", record: bool = False,
+                 scenario_context: Optional[ScenarioRunContext] = None) -> dict:
         """CLI/维护入口: 在当前进程同步执行一次订单运行."""
         self._validate_record(record)
         fleet_mode = self.normalize_transport_fleet(transport_fleet)
@@ -825,7 +853,8 @@ class OrderService:
             record=bool(record),
             scene_profile=("" if capabilities is None
                            else capabilities.scene_profile),
-            planner_transport_fleet=planner_fleet)
+            planner_transport_fleet=planner_fleet,
+            scenario_context=scenario_context)
         summary: Optional[dict] = None
         error = ""
         try:
@@ -992,7 +1021,8 @@ def _compact_result(summary: Optional[dict], status: str,
             "stop_reason", "order_status", "batch", "metrics",
             "active_unit_ids", "runtime_destroy", "failure_summary",
             "transport_fleet", "scene_profile", "fleet",
-            "planner_fleet_assumption", "acceptance", "recording")
+            "planner_fleet_assumption", "acceptance", "recording",
+            "scenario_context")
     compact = {key: summary[key] for key in keys if key in summary}
     compact["status"] = status
     if error:

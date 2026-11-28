@@ -1,17 +1,25 @@
 ---
 title: 扩展场景与设备拓扑边界规划
 type: plan
-status: proposed
+status: implemented
 created: 2026-11-27
 updated: 2026-11-28
 scope: 场景定义、设备拓扑、场景文件格式、CLI 与验收闭环
 related:
-  - ../../archive-plans/architecture/scenario-contract-acceptance-closeout.md
+  - ./scenario-contract-acceptance-closeout.md
   - ../../reports/architecture/v1-scenario-contract-acceptance-closeout.md
+  - ../../reports/architecture/v1-scenario-input-cli.md
   - ../../reports/architecture/v1-h-module-naming-migration.md
 ---
 
-# 扩展场景与设备拓扑边界规划
+# 扩展场景与设备拓扑边界规划（已实施）
+
+> 状态：WP0–WP3 与纯逻辑 WP4 已实施；场景 JSON、目录投影、
+> `scenario validate/run`、订单 runner 透传和运行 summary 已落地。CoppeliaSim
+> 4.10 实机已完成 dual full_flow 与 cart_2 删除 bracket-only 场景；single
+> full_flow 仍受既有 E 臂托盘问题限制。实施事实、版本、测试和未实施边界见
+> [场景文件与 scenario CLI 实施报告](../../reports/architecture/v1-scenario-input-cli.md)。
+> 本文件只供历史追溯；新设备物理绑定、HTTP API 和设备表仍未实施。
 
 ## 目标
 
