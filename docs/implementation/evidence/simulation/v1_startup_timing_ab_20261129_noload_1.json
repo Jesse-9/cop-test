@@ -1,0 +1,304 @@
+{
+  "timestamp": "20261129_155502",
+  "host": "localhost",
+  "port": 23000,
+  "artifact": "current",
+  "no_load": true,
+  "scenario": "full_flow",
+  "batch_profile": "default",
+  "catalog_source": "code",
+  "run_records": "off",
+  "layout_digest": "ed7759fddfc55eb546fd29363cea003898236cac6a85b32f2cf9717b72afddef",
+  "stages": [
+    {
+      "stage": "process_import",
+      "seconds": 3.3217,
+      "parent": "",
+      "note": "解释器启动至项目模块导入完成"
+    },
+    {
+      "stage": "batch_resolve",
+      "seconds": 0.0,
+      "parent": "",
+      "note": "运行前批次校验"
+    },
+    {
+      "stage": "logger_setup",
+      "seconds": 0.0009,
+      "parent": "",
+      "note": "flexible_factory.log"
+    },
+    {
+      "stage": "zmq_connect",
+      "seconds": 0.2658,
+      "parent": "",
+      "note": "RemoteAPIClient + sim/simIK"
+    },
+    {
+      "stage": "lifecycle_init",
+      "seconds": 0.0134,
+      "parent": "",
+      "note": "会话状态/锁/工件仓库"
+    },
+    {
+      "stage": "profile.adopt_stage4_scene",
+      "seconds": 60.0444,
+      "parent": "profile.ensure_scene",
+      "note": "句柄解析; 历史键名, 现由 adopt_flow_scene 产生"
+    },
+    {
+      "stage": "profile.ensure_scene",
+      "seconds": 60.0545,
+      "parent": "prepare_start_validation",
+      "note": "prepare_start 内的场景恢复/句柄解析"
+    },
+    {
+      "stage": "profile.ensure_scene",
+      "seconds": 0.0,
+      "parent": "prepare_start_validation",
+      "note": "prepare_start 内的场景恢复/句柄解析"
+    },
+    {
+      "stage": "profile.build_validation_context",
+      "seconds": 7.7609,
+      "parent": "prepare_start_validation",
+      "note": "全场景索引 + 一次 scene.verify()"
+    },
+    {
+      "stage": "profile.validate_artifact",
+      "seconds": 2.4732,
+      "parent": "prepare_start_validation",
+      "note": "文件/环境/场景对象校验"
+    },
+    {
+      "stage": "profile.validate_contract",
+      "seconds": 0.129,
+      "parent": "prepare_start_validation",
+      "note": "extra.v1/版本/拓扑/单元契约校验"
+    },
+    {
+      "stage": "prepare_start_validation",
+      "seconds": 70.5333,
+      "parent": "",
+      "note": "运行锁 + 启动点全量只读校验"
+    },
+    {
+      "stage": "build.ik_initialize_total",
+      "seconds": 0.0121,
+      "parent": "build.base_components",
+      "note": "A–E 五台合计; A 部分已含在 base_components 内"
+    },
+    {
+      "stage": "build.base_components",
+      "seconds": 0.0141,
+      "parent": "build_components",
+      "note": "物料/传送带/AGV/A 臂基座组件"
+    },
+    {
+      "stage": "build.ik_initialize_total",
+      "seconds": 0.0113,
+      "parent": "build_components",
+      "note": "A–E 五台合计; A 部分已含在 base_components 内"
+    },
+    {
+      "stage": "build.ik_initialize_total",
+      "seconds": 0.0117,
+      "parent": "build_components",
+      "note": "A–E 五台合计; A 部分已含在 base_components 内"
+    },
+    {
+      "stage": "build.ik_initialize_total",
+      "seconds": 0.0113,
+      "parent": "build_components",
+      "note": "A–E 五台合计; A 部分已含在 base_components 内"
+    },
+    {
+      "stage": "build.ik_initialize_total",
+      "seconds": 0.0987,
+      "parent": "build_components",
+      "note": "A–E 五台合计; A 部分已含在 base_components 内"
+    },
+    {
+      "stage": "build.shadow_runtime",
+      "seconds": 20.0158,
+      "parent": "build_components",
+      "note": "五台影子臂/碰撞集合"
+    },
+    {
+      "stage": "build.suction_controllers",
+      "seconds": 0.0,
+      "parent": "build_components",
+      "note": "五台吸盘控制器合计"
+    },
+    {
+      "stage": "build.suction_controllers",
+      "seconds": 0.0,
+      "parent": "build_components",
+      "note": "五台吸盘控制器合计"
+    },
+    {
+      "stage": "build.suction_controllers",
+      "seconds": 0.0,
+      "parent": "build_components",
+      "note": "五台吸盘控制器合计"
+    },
+    {
+      "stage": "build.suction_controllers",
+      "seconds": 0.0,
+      "parent": "build_components",
+      "note": "五台吸盘控制器合计"
+    },
+    {
+      "stage": "build.suction_controllers",
+      "seconds": 0.0,
+      "parent": "build_components",
+      "note": "五台吸盘控制器合计"
+    },
+    {
+      "stage": "build_components",
+      "seconds": 20.1652,
+      "parent": "",
+      "note": "含 build.* 子项, 子项与主项重叠"
+    },
+    {
+      "stage": "snapshot_write",
+      "seconds": 0.5849,
+      "parent": "",
+      "note": "v1_scene_snapshot_*.json"
+    },
+    {
+      "stage": "simulation_start",
+      "seconds": 0.2576,
+      "parent": "",
+      "note": "setStepping+startSimulation"
+    }
+  ],
+  "simulator": {
+    "product_version": "4.10.0.0",
+    "version_major_minor": "4.10",
+    "engine_code": 0,
+    "engine": "bullet",
+    "simulation_step": 0.05
+  },
+  "config_digest": "c132340c0cdbbbfcb8ebf10a0f42a73d260d14d2aa267801c676e8ba30a5ae9d",
+  "run_id": "run_20261129_155502_caef83",
+  "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+  "manifest_digest": "70457326be098844fe778f3f1962a61763352e27d7a461a63d7b1b7d9f8274f1",
+  "artifact_layout_digest": "ed7759fddfc55eb546fd29363cea003898236cac6a85b32f2cf9717b72afddef",
+  "sim_time_at_start": 0.0,
+  "sim_started_stamp": "2026-11-29T15:56:34.225",
+  "runtime_destroy": {
+    "arms": {
+      "A": {
+        "hazards_removed": 0,
+        "shadow_removed": 4,
+        "aliases": [
+          "Shadow_UR5_01",
+          "Shadow_SuctionPad_01",
+          "Shadow_TCP_01",
+          "Shadow_Load_01"
+        ]
+      },
+      "B": {
+        "hazards_removed": 0,
+        "shadow_removed": 4,
+        "aliases": [
+          "Shadow_UR5_02",
+          "Shadow_SuctionPad_02",
+          "Shadow_TCP_02",
+          "Shadow_Load_02"
+        ]
+      },
+      "C": {
+        "hazards_removed": 0,
+        "shadow_removed": 4,
+        "aliases": [
+          "Shadow_UR5_03",
+          "Shadow_SuctionPad_03",
+          "Shadow_TCP_03",
+          "Shadow_Load_03"
+        ]
+      },
+      "D": {
+        "hazards_removed": 0,
+        "shadow_removed": 4,
+        "aliases": [
+          "Shadow_UR5_04",
+          "Shadow_SuctionPad_04",
+          "Shadow_TCP_04",
+          "Shadow_Load_04"
+        ]
+      },
+      "E": {
+        "hazards_removed": 0,
+        "shadow_removed": 4,
+        "aliases": [
+          "Shadow_UR5_05",
+          "Shadow_SuctionPad_05",
+          "Shadow_TCP_05",
+          "Shadow_Load_05"
+        ]
+      }
+    },
+    "query_restore": {
+      "restored": 80,
+      "failed": []
+    },
+    "leftover": []
+  },
+  "lifecycle": {
+    "lifecycle_state": "SCENE_VALIDATED",
+    "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+    "scene_origin": "ARTIFACT",
+    "scene_profile": "full_flow",
+    "manifest_digest": "70457326be098844fe778f3f1962a61763352e27d7a461a63d7b1b7d9f8274f1",
+    "validated_at": "2026-11-29T15:56:12+08:00",
+    "run_id": null,
+    "pid": null,
+    "host": "localhost",
+    "port": 23000,
+    "last_error": null,
+    "background": false,
+    "sim_state": 0,
+    "allowed_actions": [
+      "build",
+      "save",
+      "load",
+      "validate",
+      "start"
+    ]
+  },
+  "leftover": [],
+  "cleanup_ok": true,
+  "startup_total_wall_s": 95.1523,
+  "derived": {
+    "basis": "stages 四位小数值; 子阶段与主阶段重叠",
+    "adopt_total_s": 60.0444,
+    "adopt_in_artifact_load_s": 0,
+    "adopt_in_ensure_scene_s": 60.0444,
+    "ensure_scene_s": 60.0545,
+    "ensure_scene_other_s": 0.0101,
+    "prepare_start_validation_s": 70.5333,
+    "prepare_start_validation_other_s": 0.1157
+  },
+  "cleanup": [
+    {
+      "stage": "cleanup.stop_simulation",
+      "seconds": 0.5924,
+      "parent": "",
+      "note": ""
+    },
+    {
+      "stage": "cleanup.runtime_destroy",
+      "seconds": 4.1562,
+      "parent": "",
+      "note": "影子臂/碰撞集合"
+    },
+    {
+      "stage": "cleanup.lifecycle_finish",
+      "seconds": 0.1056,
+      "parent": "",
+      "note": ""
+    }
+  ]
+}

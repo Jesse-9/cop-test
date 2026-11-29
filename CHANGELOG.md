@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- 启动计时归因（2026-11-29）：修复 `tools/measure_startup_stages.py` 在
+  H5 命名迁移后失效的 `adopt_stage4_scene`/`Stage2SuctionController` 打点；
+  新增 `profile.load_scene`（独立 `sim.loadScene`）、嵌套 `parent`/
+  `derived`、`layout_digest`/`artifact_layout_digest` 和
+  `leftover`/`cleanup_ok`。新增 `tools/compare_startup_timings.py` 汇总同机
+  load/`--no-load` A/B 的 min/median/max/总体标准差。仅诊断工具、测试和
+  文档，不改变产品代码、`config_digest`/`layout_digest`、场景工件或产品
+  版本。同机 3+3 交替：`loadScene` 中位数 1.94 s，adopt 仍占
+  `artifact_load` 的 91.0%；`--no-load` 总时间中位数 91.97 s，比 `load`
+  的 86.14 s 高 5.84 s（+6.8%），确认它不是启动优化；6 次清理均
+  `leftover=[]`。全量纯测试 925 passed / 8 skipped。见
+  `docs/implementation/reports/simulation/v1-startup-performance-optimization.md`
+  与
+  `docs/implementation/evidence/simulation/v1_startup_timing_ab_20261129_summary.json`。
+
 - 规划检查复用（2026-11-29）：`PlanBudget` 记录 IK/碰撞/净距查询计数与
   耗时，`MotionPlan.work` 随计划摘要输出；同一规划内完全相同的构型、
   上下文语义和检查选项复用 `ConfigurationChecker.check()` 结果，规划

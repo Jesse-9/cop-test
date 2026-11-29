@@ -14,6 +14,8 @@ step, 也不运行 coordinator. 随后做安全清理 (停仿真/销毁影子臂
 输出:
   - stdout 分阶段表格; build.* / profile.* 是重叠子项, 不能相加,
     startup_total_wall 才是“进程开始 → 仿真启动”的真实总时间;
+  - JSON 另含 simulator/config/layout/artifact 摘要、``derived`` 归因和
+    清理 ``leftover``; 同机 A/B 汇总用 tools/compare_startup_timings.py;
   - docs/implementation/runs/startup_timing_<stamp>.json (可用 --out 覆盖).
 """
 
@@ -25,6 +27,7 @@ T_PROGRAM = time.perf_counter()   # 进程启动参考点 (其余导入之前)
 
 import argparse  # noqa: E402
 import json  # noqa: E402
+import sys  # noqa: E402
 import traceback  # noqa: E402
 from contextlib import contextmanager  # noqa: E402
 from datetime import datetime  # noqa: E402
@@ -48,23 +51,30 @@ from flexible_factory.simulation.component_builder import (  # noqa: E402
 
 
 class Timings:
-    """顺序阶段计时; build 子阶段允许与主阶段重叠, 表中标注."""
+    """顺序阶段计时; ``parent`` 记录嵌套关系, 重叠子项不能相加."""
 
     def __init__(self) -> None:
         self.rows: list[dict] = []
+        self._stack: list[str] = []
 
     def add(self, stage: str, seconds: float, note: str = "") -> None:
-        self.rows.append({"stage": stage,
-                          "seconds": round(float(seconds), 4),
-                          "note": note})
+        self.rows.append({
+            "stage": stage,
+            "seconds": round(float(seconds), 4),
+            "parent": self._stack[-1] if self._stack else "",
+            "note": note,
+        })
 
     @contextmanager
     def time(self, stage: str, note: str = ""):
         t0 = time.perf_counter()
+        self._stack.append(stage)
         try:
             yield
         finally:
-            self.add(stage, time.perf_counter() - t0, note)
+            seconds = time.perf_counter() - t0
+            self._stack.pop()
+            self.add(stage, seconds, note)
 
 
 def _instrument_validation(timings: Timings) -> None:
@@ -74,42 +84,33 @@ def _instrument_validation(timings: Timings) -> None:
     from flexible_factory.simulation import contract as contract_mod
     from flexible_factory.simulation import scene_base as scene_base_mod
 
-    adopt = lifecycle_mod.adopt_stage4_scene
+    # H5 兼容别名 adopt_stage4_scene 已不再由 lifecycle 导入; 计时键保留
+    # ``profile.adopt_stage4_scene`` 以兼容历史 JSON, 实际包装规范函数.
+    adopt = lifecycle_mod.adopt_flow_scene
 
     def timed_adopt(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time(
+                "profile.adopt_stage4_scene",
+                "句柄解析; 历史键名, 现由 adopt_flow_scene 产生"):
             return adopt(*args, **kwargs)
-        finally:
-            timings.add("profile.adopt_stage4_scene",
-                        time.perf_counter() - t0,
-                        "句柄解析; load 或 --no-load 的 _ensure_scene 内")
 
-    lifecycle_mod.adopt_stage4_scene = timed_adopt
+    lifecycle_mod.adopt_flow_scene = timed_adopt
 
     ensure = lifecycle_mod.LifecycleManager._ensure_scene
 
     def timed_ensure(self):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("profile.ensure_scene",
+                          "prepare_start 内的场景恢复/句柄解析"):
             return ensure(self)
-        finally:
-            timings.add("profile.ensure_scene",
-                        time.perf_counter() - t0,
-                        "prepare_start 内的场景恢复/句柄解析")
 
     lifecycle_mod.LifecycleManager._ensure_scene = timed_ensure
 
     context = lifecycle_mod.build_validation_context
 
     def timed_context(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("profile.build_validation_context",
+                          "全场景索引 + 一次 scene.verify()"):
             return context(*args, **kwargs)
-        finally:
-            timings.add("profile.build_validation_context",
-                        time.perf_counter() - t0,
-                        "全场景索引 + 一次 scene.verify()")
 
     lifecycle_mod.build_validation_context = timed_context
     scene_base_mod.build_validation_context = timed_context
@@ -117,28 +118,32 @@ def _instrument_validation(timings: Timings) -> None:
     validate_artifact = store_mod.validate_artifact
 
     def timed_validate_artifact(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("profile.validate_artifact",
+                          "文件/环境/场景对象校验"):
             return validate_artifact(*args, **kwargs)
-        finally:
-            timings.add("profile.validate_artifact",
-                        time.perf_counter() - t0,
-                        "文件/环境/场景对象校验")
 
     store_mod.validate_artifact = timed_validate_artifact
 
     validate_contract = contract_mod.validate_contract
 
     def timed_validate_contract(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("profile.validate_contract",
+                          "extra.v1/版本/拓扑/单元契约校验"):
             return validate_contract(*args, **kwargs)
-        finally:
-            timings.add("profile.validate_contract",
-                        time.perf_counter() - t0,
-                        "extra.v1/版本/拓扑/单元契约校验")
 
     contract_mod.validate_contract = timed_validate_contract
+
+
+def _instrument_load_scene(sim, timings: Timings) -> None:
+    """给 ``sim.loadScene`` 加独立计时; 不修改产品代码."""
+    load_scene = sim.loadScene
+
+    def timed_load_scene(*args, **kwargs):
+        with timings.time("profile.load_scene",
+                          "sim.loadScene 场景替换 (阻塞 RPC)"):
+            return load_scene(*args, **kwargs)
+
+    sim.loadScene = timed_load_scene
 
 
 def _instrument_build(timings: Timings) -> None:
@@ -146,54 +151,95 @@ def _instrument_build(timings: Timings) -> None:
     base = run_mod.build_stage1_components
 
     def timed_base(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("build.base_components",
+                          "物料/传送带/AGV/A 臂基座组件"):
             return base(*args, **kwargs)
-        finally:
-            timings.add("build.base_components",
-                        time.perf_counter() - t0,
-                        "物料/传送带/AGV/A 臂基座组件")
 
     run_mod.build_stage1_components = timed_base
 
     ik_init = run_mod.Ur5IkController.initialize
 
     def timed_ik_init(self):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("build.ik_initialize_total",
+                          "A–E 五台合计; A 部分已含在 base_components 内"):
             return ik_init(self)
-        finally:
-            timings.add("build.ik_initialize_total",
-                        time.perf_counter() - t0,
-                        "A–E 五台合计; A 部分已含在 base_components 内")
 
     run_mod.Ur5IkController.initialize = timed_ik_init
 
     build_runtime = run_mod.build_v1_runtime
 
     def timed_runtime(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("build.shadow_runtime",
+                          "五台影子臂/碰撞集合"):
             return build_runtime(*args, **kwargs)
-        finally:
-            timings.add("build.shadow_runtime",
-                        time.perf_counter() - t0,
-                        "五台影子臂/碰撞集合")
 
     run_mod.build_v1_runtime = timed_runtime
 
-    suction_init = run_mod.Stage2SuctionController.__init__
+    suction_init = run_mod.MotionSuctionController.__init__
 
     def timed_suction(self, *args, **kwargs):
-        t0 = time.perf_counter()
-        try:
+        with timings.time("build.suction_controllers",
+                          "五台吸盘控制器合计"):
             return suction_init(self, *args, **kwargs)
-        finally:
-            timings.add("build.suction_controllers",
-                        time.perf_counter() - t0,
-                        "五台吸盘控制器合计")
 
-    run_mod.Stage2SuctionController.__init__ = timed_suction
+    run_mod.MotionSuctionController.__init__ = timed_suction
+
+
+def _artifact_layout_digest(manager) -> str:
+    """加载工件的 manifest 中保存的布局摘要; 无工件时返回空串."""
+    artifact = getattr(manager, "artifact", None)
+    manifest = getattr(artifact, "manifest", {}) or {}
+    extra = (manifest.get("extra") or {}).get("v1") or {}
+    return str((extra.get("layout") or {}).get("digest") or "")
+
+
+def _derive_stage_relations(rows: list[dict]) -> dict:
+    """由 ``stages`` 的四位小数值生成可复算的归因派生值.
+
+    子阶段与主阶段重叠, 这里只用于回答“loadScene / adopt / 其余各占多少”,
+    不作为启动总时间。派生值允许 ±0.001 s 的舍入差。
+    """
+    def total(stage: str, parent: str | None = None) -> float:
+        values = [row["seconds"] for row in rows
+                  if row["stage"] == stage
+                  and (parent is None or row.get("parent") == parent)]
+        return round(sum(values), 4)
+
+    def present(stage: str) -> bool:
+        return any(row["stage"] == stage for row in rows)
+
+    derived: dict = {"basis": "stages 四位小数值; 子阶段与主阶段重叠"}
+    if present("profile.load_scene"):
+        derived["load_scene_s"] = total("profile.load_scene")
+    if present("profile.adopt_stage4_scene"):
+        derived["adopt_total_s"] = total("profile.adopt_stage4_scene")
+        derived["adopt_in_artifact_load_s"] = total(
+            "profile.adopt_stage4_scene", "artifact_load")
+        derived["adopt_in_ensure_scene_s"] = total(
+            "profile.adopt_stage4_scene", "profile.ensure_scene")
+    if present("artifact_load"):
+        artifact_load = total("artifact_load")
+        derived["artifact_load_s"] = artifact_load
+        derived["artifact_load_minus_adopt_s"] = round(
+            artifact_load - derived.get("adopt_total_s", 0.0), 4)
+        derived["artifact_load_other_s"] = round(
+            artifact_load
+            - derived.get("load_scene_s", 0.0)
+            - derived.get("adopt_in_artifact_load_s", 0.0), 4)
+    if present("profile.ensure_scene"):
+        ensure = total("profile.ensure_scene")
+        derived["ensure_scene_s"] = ensure
+        derived["ensure_scene_other_s"] = round(
+            ensure - derived.get("adopt_in_ensure_scene_s", 0.0), 4)
+    if present("prepare_start_validation"):
+        prepare = total("prepare_start_validation")
+        children = round(sum(row["seconds"] for row in rows
+                             if row.get("parent") == "prepare_start_validation"),
+                         4)
+        derived["prepare_start_validation_s"] = prepare
+        derived["prepare_start_validation_other_s"] = round(
+            prepare - children, 4)
+    return derived
 
 
 def _build_snapshot(*, stamp: str, run_id: str, artifact_id: str,
@@ -219,8 +265,14 @@ def _build_snapshot(*, stamp: str, run_id: str, artifact_id: str,
 
 
 def _print_table(rows: list[dict], startup_total: float,
-                 cleanup_rows: list[dict]) -> None:
-    width = max(len(row["stage"]) for row in rows) if rows else 10
+                 cleanup_rows: list[dict], derived: dict | None = None,
+                 leftover: list | None = None) -> None:
+    derived_keys = [key for key in (derived or {}) if key != "basis"]
+    width = max([len(row["stage"]) for row in rows]
+                + [len(key) for key in derived_keys]
+                + [len("non_overlapping_stages_total"),
+                   len("startup_total_wall"),
+                   len("leftover_after_cleanup")])
 
     def line(row: dict, total: float) -> str:
         pct = (100.0 * row["seconds"] / total) if total > 0 else 0.0
@@ -242,11 +294,19 @@ def _print_table(rows: list[dict], startup_total: float,
           f"  (不含 build.* / profile.* 重叠子项)")
     print(f"{'startup_total_wall':<{width}}  {startup_total:>9.3f}s"
           f"  (含未计时间隙; 真实总时间)")
+    if derived:
+        print("-" * 78)
+        print("归因派生 (可复算; 由 stages 四位小数值计算, 允许 ±0.001 s)")
+        for key in derived_keys:
+            print(f"{key:<{width}}  {float(derived[key]):>9.3f}s")
     if cleanup_rows:
         print("-" * 78)
         print("清理阶段 (不计入启动总计)")
         for row in cleanup_rows:
             print(f"{row['stage']:<{width}}  {row['seconds']:>9.3f}s")
+    if leftover is not None:
+        print("-" * 78)
+        print(f"{'leftover_after_cleanup':<{width}}  {leftover}")
     print("=" * 78 + "\n")
 
 
@@ -289,6 +349,7 @@ def main(argv=None) -> int:
         "batch_profile": args.batch_profile,
         "catalog_source": args.catalog_source,
         "run_records": args.run_records,
+        "layout_digest": contract.layout_digest(),
         "stages": timings.rows,
     }
     cleanup = Timings()
@@ -319,6 +380,7 @@ def main(argv=None) -> int:
             _, sim, simIK = connect(args.host, args.port)
         result["simulator"] = sa.simulator_info(sim)
         result["config_digest"] = contract.config_digest()
+        _instrument_load_scene(sim, timings)
 
         with timings.time("lifecycle_init", "会话状态/锁/工件仓库"):
             manager = LifecycleManager(
@@ -340,6 +402,7 @@ def main(argv=None) -> int:
         result["run_id"] = run_id
         result["artifact_id"] = manager.session.artifact_id
         result["manifest_digest"] = manager.session.manifest_digest
+        result["artifact_layout_digest"] = _artifact_layout_digest(manager)
 
         if args.run_records == "on":
             with timings.time("run_record_init", "数据库初始化 + RUNNING 行"):
@@ -428,10 +491,28 @@ def main(argv=None) -> int:
             except Exception:
                 result["lifecycle_error"] = traceback.format_exc()
 
+        destroy = result.get("runtime_destroy")
+        if isinstance(destroy, dict) and "leftover" in destroy:
+            result["leftover"] = sorted(str(alias) for alias in
+                                        (destroy.get("leftover") or []))
+            result["cleanup_ok"] = not result["leftover"]
+        elif comp is not None:
+            # 运行时已构建但销毁结果不可读: 不能声称清理通过.
+            result["leftover"] = None
+            result["cleanup_ok"] = False
+        else:
+            result["leftover"] = None
+            result["cleanup_ok"] = None
+
         result["startup_total_wall_s"] = round(startup_total, 4)
         result["stages"] = timings.rows
+        result["derived"] = _derive_stage_relations(timings.rows)
         result["cleanup"] = cleanup.rows
-        _print_table(timings.rows, startup_total, cleanup.rows)
+        _print_table(timings.rows, startup_total, cleanup.rows,
+                     result["derived"], result["leftover"])
+        if result["leftover"]:
+            print(f"[WARN] 清理后仍有 Shadow_* 残留: "
+                  f"{result['leftover']}", file=sys.stderr)
 
         out_path = Path(args.out) if args.out else (
             Path(args.out_dir) / f"startup_timing_{stamp}.json")
@@ -440,7 +521,7 @@ def main(argv=None) -> int:
             json.dump(result, handle, ensure_ascii=False, indent=2)
         print(f"[OK] 结果写入 {out_path}")
         if result.get("error"):
-            print(result["error"], file=__import__("sys").stderr)
+            print(result["error"], file=sys.stderr)
 
     return 1 if result.get("error") else 0
 

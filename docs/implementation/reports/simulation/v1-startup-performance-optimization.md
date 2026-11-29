@@ -3,7 +3,7 @@ title: v1 启动性能优化实施报告 — 校验、影子臂构建与启动�
 type: report
 status: review
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-11-29
 scope: v1 启动路径（lifecycle 校验、simulation runtime）
 ---
 
@@ -30,10 +30,10 @@ P1/P2 的代码实施结果、pytest 回归、2026-11-12 的三次启动计时�
    直接比较。
 5. **主要剩余瓶颈**是 `artifact_load` 中的 `adopt_stage4_scene()`（大量同步
    ZMQ 枚举）和清理阶段的 `runtime_destroy`（36.7–43.7 s）。前者需要子计时
-   才能精确拆分，后者可直接作为下一轮优化目标。
-6. **纯逻辑回归已通过：615 passed / 7 skipped。** 7 个跳过项为需要
+   才能精确拆分（2026-11-29 已拆分，见 §3.7），后者可直接作为下一轮优化目标。
+6. **纯逻辑回归已通过（2026-11-12）：615 passed / 7 skipped。** 7 个跳过项为需要
    `FLEXIBLE_FACTORY_SIM=1` 且本机运行 CoppeliaSim 4.10 的 focused 测试；
-   `full_flow` 验收仍未执行。
+   当次 `full_flow` 验收仍未执行（后续见 §5.5、§5.6）。
 7. **后续优化代码已落地：** `adopt_stage4_scene` 的 alias 索引缓存复用、
    `ShadowProbe.destroy` 影子根快速删除、计时工具 `profile.*` 子阶段；
    P3 订单子集臂的 builder/runner 代码已实现。子集订单实机验收仍待执行。
@@ -52,6 +52,13 @@ P1/P2 的代码实施结果、pytest 回归、2026-11-12 的三次启动计时�
     重复相加，打印出 130–210 s 的假总时间；真实 `startup_total_wall` 为
     79.97–88.61 s（2026-11-13 21:31–21:53 四次复测）。工具已改为
     `non_overlapping_stages_total`，同时排除 `build.*` 和 `profile.*`。
+11. **计时归因补齐（2026-11-29）：** 修复 H5 命名迁移后失效的 adopt/suction
+    打点，新增 `profile.load_scene`、嵌套 `parent`/`derived`、
+    `layout_digest`/`artifact_layout_digest` 和 `leftover`/`cleanup_ok`；
+    同机 `load`/`--no-load` 各 3 次交替：`loadScene` 中位数仅 1.94 s，
+    adopt 仍是 `artifact_load` 的主要成本（49.01 s）；`--no-load` 总时间
+    中位数反而高 5.84 s，确认它不是启动优化；6 次清理均 `leftover=[]`。
+    见 §3.7。
 
 ## 2. 测量方法与证据
 
@@ -64,6 +71,10 @@ P1/P2 的代码实施结果、pytest 回归、2026-11-12 的三次启动计时�
 uv run python tools/measure_startup_stages.py --run-records off
 uv run python tools/measure_startup_stages.py --run-records off --no-load
 ```
+
+2026-11-29 的同机 A/B 以 `--out` 保存 3 次/组，再用
+`tools/compare_startup_timings.py` 汇总中位数和波动；命令见[使用指南](../../../wiki/98-ProjectUsage/USAGE.md)
+的“启动计时 A/B”一节。
 
 - 三次运行均使用 `v1/L5_UFLOW/v001_20261103_004317`，批次 `default`；
 - 运行 1、2 正常 `load`，运行 3 使用 `--no-load`；
@@ -78,6 +89,13 @@ uv run python tools/measure_startup_stages.py --run-records off --no-load
 - [2026-11-13 alias/销毁优化后复测](../../evidence/simulation/v1_startup_timing_after_alias_destroy_20261113_001019.json)
 - [2026-11-13 21:33 load 复测](../../evidence/simulation/v1_startup_timing_load_20261113_213332.json)
 - [2026-11-13 21:53 no-load 复测](../../evidence/simulation/v1_startup_timing_noload_20261113_215332.json)
+- [2026-11-29 同机 A/B 汇总（load/no-load 各 3 次）](../../evidence/simulation/v1_startup_timing_ab_20261129_summary.json)；
+  原始 JSON：[load 1](../../evidence/simulation/v1_startup_timing_ab_20261129_load_1.json)、
+  [load 2](../../evidence/simulation/v1_startup_timing_ab_20261129_load_2.json)、
+  [load 3](../../evidence/simulation/v1_startup_timing_ab_20261129_load_3.json)、
+  [no-load 1](../../evidence/simulation/v1_startup_timing_ab_20261129_noload_1.json)、
+  [no-load 2](../../evidence/simulation/v1_startup_timing_ab_20261129_noload_2.json)、
+  [no-load 3](../../evidence/simulation/v1_startup_timing_ab_20261129_noload_3.json)
 - [2026-11-12 干净 full_flow 功能验收摘要](../../evidence/simulation/v1_full_flow_startup_validation_20261112_234224.json)
 - [2026-11-13 4 臂子集订单验收](../../evidence/simulation/v1_order_subset_4arm_20261113_004150.json)
 
@@ -193,6 +211,66 @@ scene.ttt 的 SHA-256 没有执行。
 [21:33 load](../../evidence/simulation/v1_startup_timing_load_20261113_213332.json)、
 [21:53 no-load](../../evidence/simulation/v1_startup_timing_noload_20261113_215332.json)。
 
+### 3.7 2026-11-29 计时归因补齐与同机 A/B
+
+本轮只修改诊断工具、测试和文档，不改变产品代码、场景工件、
+`config_digest()`/`layout_digest()` 或产品版本。先修复 H5 命名迁移后失效的
+两个打点目标：`lifecycle.adopt_stage4_scene` 已改为 `adopt_flow_scene`，
+`run.Stage2SuctionController` 已改为 `MotionSuctionController`；修复前
+`_instrument_validation()` 会直接 `AttributeError`，工具无法产生新计时。
+
+新增/修改：
+
+- `profile.load_scene`：直接包装 `sim.loadScene`，与 `artifact_load` 分离；
+- `parent`：每条计时行记录所在主阶段；`derived` 给出
+  `artifact_load_minus_adopt_s`、`artifact_load_other_s`、
+  `ensure_scene_other_s`、`prepare_start_validation_other_s` 等可复算关系；
+- JSON 增加 `layout_digest`（当前代码）和 `artifact_layout_digest`（工件）；
+- `leftover`/`cleanup_ok`：清理后 `Shadow_*` 残留检查；
+- 新增 `tools/compare_startup_timings.py`：只读汇总 A/B 的
+  min/median/max/总体标准差和相对基线差值。
+
+**测量设置：**先各跑 1 次预热（不计入 A/B），随后按
+`load → --no-load` 交替 3 次/组，`--run-records off`；工件
+`v1/L5_UFLOW/v005_20261117_110924`；CoppeliaSim 4.10.0.0 / bullet；
+`config_digest=c132340c…ae9d`，`layout_digest=ed7759fd…def`，与工件
+manifest 的 `layout_digest` 一致。六个 JSON 和汇总见 §2。
+
+| 指标 | `load` 中位数 (min–max, σ) | `--no-load` 中位数 (min–max, σ) |
+|---|---:|---:|
+| `startup_total_wall_s` | 86.14 (85.26–88.40, 1.32) | 91.97 (91.57–95.15, 1.60) |
+| `artifact_load` | 53.87 (52.87–55.40, 1.04) | — |
+| `profile.load_scene` | 1.94 (1.92–1.95, 0.01) | — |
+| `profile.adopt_stage4_scene` | 49.01 (48.08–50.47, 0.99) | 57.99 (57.86–60.04, 1.00) |
+| `prepare_start_validation` | 9.06 (8.85–9.16, 0.13) | 68.23 (68.09–70.53, 1.12) |
+| `build_components` | 19.57 (19.44–20.16, 0.31) | 20.04 (19.76–20.17, 0.17) |
+| `cleanup.runtime_destroy` | 3.71 (3.59–3.87, 0.12) | 4.38 (4.16–4.39, 0.11) |
+| `derived.artifact_load_other_s` | 2.91 (2.88–2.98, 0.04) | — |
+| `derived.ensure_scene_other_s` | 0.00 | 0.01 (0.0096–0.0101) |
+| `leftover` / `cleanup_ok` | `[]` / true | `[]` / true |
+
+**归因：**
+
+1. `load` 组 `artifact_load` 中位数 53.87 s，其中 `loadScene` 1.94 s
+   （3.6%）、adopt 49.01 s（91.0%）、manifest/摘要/状态写入等约 2.91 s
+   （5.4%）。`loadScene` 不是主要成本；`artifact_load_minus_adopt`
+   中位数 4.86 s，其中 `loadScene` 1.94 s、其余 2.91 s 可由
+   `derived` 复算。
+2. `--no-load` 组没有 `artifact_load`/`loadScene`，但
+   `prepare_start_validation` 中位数 68.23 s，其中 adopt 57.99 s；
+   总时间中位数 91.97 s，比 `load` 组高 5.84 s（+6.8%）。省掉的
+   `loadScene` 只有 1.94 s，而 adopt 在已加载场景上仍需执行且本轮中位数
+   高 8.98 s，因此 `--no-load` 不是启动优化。该 adopt 差值属于场景状态
+   差异，本轮未单独隔离，不能归因于代码。
+3. 六次运行全部 `leftover=[]`、`cleanup_ok=true`；`runtime_destroy`
+   中位数 load 3.71 s / no-load 4.38 s，清理残留检查保持通过。
+
+**门槛结论：**load 组 3 次 JSON 均含 `profile.load_scene` 独立字段；两组
+JSON 均含 `layout_digest`/工件布局摘要、simulator/config/artifact 摘要和
+`leftover`，环境摘要一致，A/B 中位数和波动可重复。限制：单机、单工件、
+3 次/组；`--no-load` 场景状态与 `load` 不同；不能外推到跨机器/跨场景或
+P4 收益。
+
 ## 4. `artifact_load` 为什么长
 
 `manager.load()` 的顺序：
@@ -218,6 +296,10 @@ RPC，可能数秒；主要成本在第 4 步的同步 ZMQ 往返：
 上千次 RPC；每次同步往返累计到几十秒。`--no-load` 跳过 `loadScene` 后
 `prepare_start` 仍达到 74 s，进一步说明瓶颈主要不是文件加载，而是句柄解析
 和全场景枚举。
+
+2026-11-29 拆分进一步确认：第 3 步 `sim.loadScene` 中位数 1.94 s，第 4 步
+adopt 中位数 49.01 s；`artifact_load` 的其余部分（manifest/SHA-256/状态
+写入）约 2.91 s。详见 §3.7。
 
 ## 5. 代码改动
 
@@ -271,11 +353,19 @@ RPC，可能数秒；主要成本在第 4 步的同步 ZMQ 往返：
 - `application/order_runner.py`：`required_arm_units()` 取订单实例
   `candidate_device_ids ∪ selected_device_id` 的臂工位并集；订单运行按该
   子集构建，并记录 `active_unit_ids` 与 `runtime_destroy`。
-- `tools/measure_startup_stages.py`：新增 `profile.adopt_stage4_scene`、
-  `profile.ensure_scene`、`profile.build_validation_context`、
-  `profile.validate_artifact`、`profile.validate_contract` 子阶段。
-- 新增 `tests/test_v1_order_runner_units.py`；当前纯逻辑回归
-  **615 passed / 7 skipped**。
+- `tools/measure_startup_stages.py`：新增 `profile.load_scene`（独立
+  `sim.loadScene`）、`profile.adopt_stage4_scene`（历史键名，实际包装
+  `adopt_flow_scene`）、`profile.ensure_scene`、
+  `profile.build_validation_context`、`profile.validate_artifact`、
+  `profile.validate_contract` 子阶段；`parent` 记录嵌套关系，`derived`
+  给出 `artifact_load_other_s`、`prepare_start_validation_other_s` 等可复算
+  关系；JSON 增加 `layout_digest`/`artifact_layout_digest` 和
+  `leftover`/`cleanup_ok`。2026-11-29 修复 H5 命名迁移后失效的
+  `adopt_stage4_scene`/`Stage2SuctionController` 打点目标。
+- `tools/compare_startup_timings.py`：只读汇总同机 load/`--no-load` A/B
+  的 min/median/max/总体标准差和相对基线差值；不连接 CoppeliaSim。
+- 新增 `tests/test_v1_order_runner_units.py`；该轮纯逻辑回归为
+  **615 passed / 7 skipped**（2026-11-29 当前计数见 §5.6）。
 
 P3 4 臂子集订单已通过（见 §5.5）；3 臂场景由同一 `unit_ids` 路径覆盖，
 未单独运行。
@@ -298,9 +388,19 @@ P3 4 臂子集订单已通过（见 §5.5）；3 臂场景由同一 `unit_ids` �
   `leftover=[]`。证据：
   [v1_order_subset_4arm_20261113_004150.json](../../evidence/simulation/v1_order_subset_4arm_20261113_004150.json)。
 
+### 5.6 2026-11-29 计时工具测试
+
+- `tests/test_v1_startup_timing_tools.py`：覆盖嵌套 `parent`、load/no-load
+  `derived` 关系、A/B 中位数/波动、含 `error` 运行的排除，以及表格输出
+  包含 `derived`/`leftover` 字段；6 passed。
+- 全量纯逻辑回归：`python -m pytest -q` 为 **925 passed / 8 skipped**。
+  新增 6 项；8 个 skip 仍需 `FLEXIBLE_FACTORY_SIM=1` 且本机运行
+  CoppeliaSim 4.10 的 focused 测试。本轮未改产品代码，未重跑
+  `full_flow`；计时运行本身完成了启动、组件构建和清理。
+
 ## 6. 验证缺口与风险
 
-本报告**不声明**以下事项已完成：
+以下限制和未覆盖项仍需保留：
 
 - `full_flow` 功能验收已通过（`all_ok=true`），但该次运行使用修复前的
   快速销毁路径并留下 15 个 `Shadow_*`；修复后仅通过启动计时复测确认
@@ -317,11 +417,14 @@ P3 4 臂子集订单已通过（见 §5.5）；3 臂场景由同一 `unit_ids` �
   正式验收仍应逐项 diff 检查名称和对象覆盖；
 - `query_properties[*].before` 现在记录首次应用前的原值（后续臂复用同一
   证据），字段结构未变，但值可能与旧快照不同；
-- 精确的 `loadScene` vs `adopt_stage4_scene`、`_ensure_scene` vs 校验耗时
-  仍未拆分；
-- 历史基准与今日测量不在同一连续会话，未做同机 A/B 交替；12.1–12.2 s
-  和 20.3–21.4 s 的下降与 P1/P2 改动一致，但不能单独归因于代码；
-- 只在单机、单场景、3 次运行上测量；未覆盖模型/场景切换和不同机器。
+- `loadScene` vs `adopt_stage4_scene`、`_ensure_scene` vs 校验耗时已在
+  2026-11-29 拆分（§3.7）；仍不能把 2026-11-09 历史日志与今日绝对值
+  直接归因于代码；
+- 2026-11-29 A/B 只比较 `load` 与 `--no-load`；`--no-load` 的 adopt 中位数
+  高于 `load` 组，场景状态差异未单独隔离，不能解释为代码差异；
+- 已完成同机 load/`--no-load` 3+3 交替（§3.7）；历史 12.1–12.2 s 和
+  20.3–21.4 s 的下降仍不能单独归因于代码；
+- 只在单机、单场景、3 次/组上测量；未覆盖模型/场景切换和不同机器。
 
 ## 7. 后续步骤
 
@@ -330,7 +433,7 @@ P3 4 臂子集订单已通过（见 §5.5）；3 臂场景由同一 `unit_ids` �
 | 优先级 | 步骤 | 预期收益 | 验收 |
 |---|---|---|---|
 | 高（必须） | 跑 `full_flow` 验收 | 确认集合成员、FINAL/UID/AGV 路线、启动摘要不变 | 已通过 `all_ok`；但清理残留需在修复后复测（见 §5.5） |
-| 中 | 给计时工具增加子阶段打点：`loadScene` vs `adopt_stage4_scene`；`_ensure_scene`、`build_validation_context`、`validate_artifact`、`validate_contract`；并记录 CoppeliaSim 版本/引擎、artifact digest | 确认 74 s 的准确构成，补齐可复现环境信息 | 三次运行 JSON 含子阶段和环境字段；不改变产品代码 |
+| 中（已完成 2026-11-29） | 给计时工具增加子阶段打点：`loadScene` vs `adopt_stage4_scene`；`_ensure_scene`、`build_validation_context`、`validate_artifact`、`validate_contract`；并记录 CoppeliaSim 版本/引擎、artifact digest | 确认 74 s 的准确构成，补齐可复现环境信息 | 已实施：JSON 含 `profile.load_scene`、`layout_digest`/artifact 摘要、`derived` 与 `leftover`；同机 load/`--no-load` A/B 见 §3.7；未改变产品代码 |
 | 中 | 复用 `adopt_stage4_scene` 已建立的 alias 索引给 `ValidationContext`；评估把索引传入 `scene.verify()` | 去掉 1–2 次全场景枚举 | 已实现索引缓存复用；`prepare_start` 9.63 s |
 | 中 | 优化 `runtime_destroy`：批量移除影子根、批量销毁 collections、合并查询属性恢复 | 当前 36.7–43.7 s 是最大清理成本 | 已实现影子根快速删除；清理 4.01 s、`leftover=[]` |
 | 中 | 实机确认 4.10 `addItemsToCollection` / `getCollectionObjects` 语义 | 验证批量集合写入的实机行为 | 9 个集合成员数与基线一致；回退路径可触发 |
@@ -343,10 +446,16 @@ P3 4 臂子集订单已通过（见 §5.5）；3 臂场景由同一 `unit_ids` �
 ## 8. 复现命令
 
 ```powershell
-# 完整纯逻辑回归（2026-11-12: 615 passed / 7 skipped）
+# 完整纯逻辑回归（2026-11-29: 925 passed / 8 skipped）
 uv run pytest -q
 
-# 启动计时（建议连续 3 次取中位数）
+# 启动计时（建议预热后连续 3 次取中位数）
 uv run python tools/measure_startup_stages.py --run-records off
 uv run python tools/measure_startup_stages.py --run-records off --no-load
+
+# 同机 A/B 汇总（每组 3 个 JSON）
+uv run python tools/compare_startup_timings.py `
+  --group load=docs/implementation/runs/startup_ab/load_*.json `
+  --group noload=docs/implementation/runs/startup_ab/noload_*.json `
+  --out docs/implementation/runs/startup_ab/summary.json
 ```

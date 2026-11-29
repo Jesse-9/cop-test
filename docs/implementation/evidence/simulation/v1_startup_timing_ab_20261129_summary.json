@@ -1,0 +1,1024 @@
+{
+  "comparison": {
+    "baseline": "load",
+    "groups": {
+      "noload": {
+        "batch_resolve": {
+          "baseline_median": 0.0,
+          "delta_pct": null,
+          "delta_s": 0.0,
+          "median": 0.0
+        },
+        "build.base_components": {
+          "baseline_median": 0.0143,
+          "delta_pct": -1.4,
+          "delta_s": -0.0002,
+          "median": 0.0141
+        },
+        "build.ik_initialize_total": {
+          "baseline_median": 0.1485,
+          "delta_pct": -2.29,
+          "delta_s": -0.0034,
+          "median": 0.1451
+        },
+        "build.shadow_runtime": {
+          "baseline_median": 19.4218,
+          "delta_pct": 2.45,
+          "delta_s": 0.4754,
+          "median": 19.8972
+        },
+        "build.suction_controllers": {
+          "baseline_median": 0.0,
+          "delta_pct": null,
+          "delta_s": 0.0,
+          "median": 0.0
+        },
+        "build_components": {
+          "baseline_median": 19.5696,
+          "delta_pct": 2.42,
+          "delta_s": 0.4739,
+          "median": 20.0435
+        },
+        "cleanup.lifecycle_finish": {
+          "baseline_median": 0.0902,
+          "delta_pct": 17.07,
+          "delta_s": 0.0154,
+          "median": 0.1056
+        },
+        "cleanup.runtime_destroy": {
+          "baseline_median": 3.7121,
+          "delta_pct": 18.01,
+          "delta_s": 0.6687,
+          "median": 4.3808
+        },
+        "cleanup.stop_simulation": {
+          "baseline_median": 0.9157,
+          "delta_pct": -36.11,
+          "delta_s": -0.3307,
+          "median": 0.585
+        },
+        "derived.adopt_in_artifact_load_s": {
+          "baseline_median": 49.0108,
+          "delta_pct": -100.0,
+          "delta_s": -49.0108,
+          "median": 0.0
+        },
+        "derived.adopt_in_ensure_scene_s": {
+          "baseline_median": 0.0,
+          "delta_pct": null,
+          "delta_s": 57.9888,
+          "median": 57.9888
+        },
+        "derived.adopt_total_s": {
+          "baseline_median": 49.0108,
+          "delta_pct": 18.32,
+          "delta_s": 8.978,
+          "median": 57.9888
+        },
+        "derived.ensure_scene_other_s": {
+          "baseline_median": 0.0,
+          "delta_pct": null,
+          "delta_s": 0.0097,
+          "median": 0.0097
+        },
+        "derived.ensure_scene_s": {
+          "baseline_median": 0.0,
+          "delta_pct": null,
+          "delta_s": 57.9985,
+          "median": 57.9985
+        },
+        "derived.prepare_start_validation_other_s": {
+          "baseline_median": 0.1582,
+          "delta_pct": -26.86,
+          "delta_s": -0.0425,
+          "median": 0.1157
+        },
+        "derived.prepare_start_validation_s": {
+          "baseline_median": 9.0629,
+          "delta_pct": 652.8,
+          "delta_s": 59.1628,
+          "median": 68.2257
+        },
+        "lifecycle_init": {
+          "baseline_median": 0.0152,
+          "delta_pct": -11.84,
+          "delta_s": -0.0018,
+          "median": 0.0134
+        },
+        "logger_setup": {
+          "baseline_median": 0.0006,
+          "delta_pct": 0.0,
+          "delta_s": 0.0,
+          "median": 0.0006
+        },
+        "prepare_start_validation": {
+          "baseline_median": 9.0629,
+          "delta_pct": 652.8,
+          "delta_s": 59.1628,
+          "median": 68.2257
+        },
+        "process_import": {
+          "baseline_median": 2.6791,
+          "delta_pct": 0.99,
+          "delta_s": 0.0265,
+          "median": 2.7056
+        },
+        "profile.adopt_stage4_scene": {
+          "baseline_median": 49.0108,
+          "delta_pct": 18.32,
+          "delta_s": 8.978,
+          "median": 57.9888
+        },
+        "profile.build_validation_context": {
+          "baseline_median": 6.3871,
+          "delta_pct": 16.46,
+          "delta_s": 1.0512,
+          "median": 7.4383
+        },
+        "profile.ensure_scene": {
+          "baseline_median": 0.0,
+          "delta_pct": null,
+          "delta_s": 57.9985,
+          "median": 57.9985
+        },
+        "profile.validate_artifact": {
+          "baseline_median": 2.4263,
+          "delta_pct": 6.59,
+          "delta_s": 0.1598,
+          "median": 2.5861
+        },
+        "profile.validate_contract": {
+          "baseline_median": 0.1328,
+          "delta_pct": -2.86,
+          "delta_s": -0.0038,
+          "median": 0.129
+        },
+        "simulation_start": {
+          "baseline_median": 0.2085,
+          "delta_pct": 6.24,
+          "delta_s": 0.013,
+          "median": 0.2215
+        },
+        "snapshot_write": {
+          "baseline_median": 0.5653,
+          "delta_pct": -0.85,
+          "delta_s": -0.0048,
+          "median": 0.5605
+        },
+        "startup_total_wall_s": {
+          "baseline_median": 86.1355,
+          "delta_pct": 6.78,
+          "delta_s": 5.8374,
+          "median": 91.9729
+        },
+        "zmq_connect": {
+          "baseline_median": 0.335,
+          "delta_pct": -16.48,
+          "delta_s": -0.0552,
+          "median": 0.2798
+        }
+      }
+    }
+  },
+  "created_at": "2026-11-29T16:03:16",
+  "groups": {
+    "load": {
+      "cleanup_ok": true,
+      "environment": {
+        "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+        "artifact_layout_digest": "ed7759fddfc55eb546fd29363cea003898236cac6a85b32f2cf9717b72afddef",
+        "config_digest": "c132340c0cdbbbfcb8ebf10a0f42a73d260d14d2aa267801c676e8ba30a5ae9d",
+        "layout_digest": "ed7759fddfc55eb546fd29363cea003898236cac6a85b32f2cf9717b72afddef",
+        "manifest_digest": "70457326be098844fe778f3f1962a61763352e27d7a461a63d7b1b7d9f8274f1",
+        "simulator": {
+          "engine": "bullet",
+          "engine_code": 0,
+          "product_version": "4.10.0.0",
+          "simulation_step": 0.05,
+          "version_major_minor": "4.10"
+        }
+      },
+      "environment_consistent": true,
+      "excluded": [],
+      "files": [
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_load_1.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_load_2.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_load_3.json"
+      ],
+      "included": [
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_load_1.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_load_2.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_load_3.json"
+      ],
+      "leftover": [
+        []
+      ],
+      "metrics": {
+        "artifact_load": {
+          "max": 55.4001,
+          "median": 53.8658,
+          "min": 52.8735,
+          "n": 3,
+          "stdev": 1.0394,
+          "values": [
+            55.4001,
+            53.8658,
+            52.8735
+          ]
+        },
+        "batch_resolve": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "build.base_components": {
+          "max": 0.0179,
+          "median": 0.0143,
+          "min": 0.0135,
+          "n": 3,
+          "stdev": 0.0019,
+          "values": [
+            0.0135,
+            0.0179,
+            0.0143
+          ]
+        },
+        "build.ik_initialize_total": {
+          "max": 0.1783,
+          "median": 0.1485,
+          "min": 0.1437,
+          "n": 3,
+          "stdev": 0.0153,
+          "values": [
+            0.1485,
+            0.1783,
+            0.1437
+          ]
+        },
+        "build.shadow_runtime": {
+          "max": 20.007,
+          "median": 19.4218,
+          "min": 19.2558,
+          "n": 3,
+          "stdev": 0.3222,
+          "values": [
+            20.007,
+            19.2558,
+            19.4218
+          ]
+        },
+        "build.suction_controllers": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "build_components": {
+          "max": 20.1597,
+          "median": 19.5696,
+          "min": 19.4399,
+          "n": 3,
+          "stdev": 0.3133,
+          "values": [
+            20.1597,
+            19.4399,
+            19.5696
+          ]
+        },
+        "cleanup.lifecycle_finish": {
+          "max": 0.117,
+          "median": 0.0902,
+          "min": 0.0819,
+          "n": 3,
+          "stdev": 0.015,
+          "values": [
+            0.0902,
+            0.117,
+            0.0819
+          ]
+        },
+        "cleanup.runtime_destroy": {
+          "max": 3.874,
+          "median": 3.7121,
+          "min": 3.5858,
+          "n": 3,
+          "stdev": 0.118,
+          "values": [
+            3.874,
+            3.7121,
+            3.5858
+          ]
+        },
+        "cleanup.stop_simulation": {
+          "max": 0.9491,
+          "median": 0.9157,
+          "min": 0.8532,
+          "n": 3,
+          "stdev": 0.0397,
+          "values": [
+            0.9491,
+            0.8532,
+            0.9157
+          ]
+        },
+        "derived.adopt_in_artifact_load_s": {
+          "max": 50.4748,
+          "median": 49.0108,
+          "min": 48.0761,
+          "n": 3,
+          "stdev": 0.9872,
+          "values": [
+            50.4748,
+            49.0108,
+            48.0761
+          ]
+        },
+        "derived.adopt_in_ensure_scene_s": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "derived.adopt_total_s": {
+          "max": 50.4748,
+          "median": 49.0108,
+          "min": 48.0761,
+          "n": 3,
+          "stdev": 0.9872,
+          "values": [
+            50.4748,
+            49.0108,
+            48.0761
+          ]
+        },
+        "derived.artifact_load_minus_adopt_s": {
+          "max": 4.9253,
+          "median": 4.855,
+          "min": 4.7974,
+          "n": 3,
+          "stdev": 0.0523,
+          "values": [
+            4.9253,
+            4.855,
+            4.7974
+          ]
+        },
+        "derived.artifact_load_other_s": {
+          "max": 2.9838,
+          "median": 2.9082,
+          "min": 2.8818,
+          "n": 3,
+          "stdev": 0.0432,
+          "values": [
+            2.9838,
+            2.9082,
+            2.8818
+          ]
+        },
+        "derived.artifact_load_s": {
+          "max": 55.4001,
+          "median": 53.8658,
+          "min": 52.8735,
+          "n": 3,
+          "stdev": 1.0394,
+          "values": [
+            55.4001,
+            53.8658,
+            52.8735
+          ]
+        },
+        "derived.ensure_scene_other_s": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "derived.ensure_scene_s": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "derived.load_scene_s": {
+          "max": 1.9468,
+          "median": 1.9415,
+          "min": 1.9156,
+          "n": 3,
+          "stdev": 0.0136,
+          "values": [
+            1.9415,
+            1.9468,
+            1.9156
+          ]
+        },
+        "derived.prepare_start_validation_other_s": {
+          "max": 0.1988,
+          "median": 0.1582,
+          "min": 0.05,
+          "n": 3,
+          "stdev": 0.0628,
+          "values": [
+            0.1988,
+            0.1582,
+            0.05
+          ]
+        },
+        "derived.prepare_start_validation_s": {
+          "max": 9.1607,
+          "median": 9.0629,
+          "min": 8.8465,
+          "n": 3,
+          "stdev": 0.1313,
+          "values": [
+            9.0629,
+            9.1607,
+            8.8465
+          ]
+        },
+        "lifecycle_init": {
+          "max": 0.0154,
+          "median": 0.0152,
+          "min": 0.0139,
+          "n": 3,
+          "stdev": 0.0007,
+          "values": [
+            0.0139,
+            0.0154,
+            0.0152
+          ]
+        },
+        "logger_setup": {
+          "max": 0.0007,
+          "median": 0.0006,
+          "min": 0.0005,
+          "n": 3,
+          "stdev": 0.0001,
+          "values": [
+            0.0005,
+            0.0006,
+            0.0007
+          ]
+        },
+        "prepare_start_validation": {
+          "max": 9.1607,
+          "median": 9.0629,
+          "min": 8.8465,
+          "n": 3,
+          "stdev": 0.1313,
+          "values": [
+            9.0629,
+            9.1607,
+            8.8465
+          ]
+        },
+        "process_import": {
+          "max": 2.8033,
+          "median": 2.6791,
+          "min": 2.5369,
+          "n": 3,
+          "stdev": 0.1088,
+          "values": [
+            2.5369,
+            2.6791,
+            2.8033
+          ]
+        },
+        "profile.adopt_stage4_scene": {
+          "max": 50.4748,
+          "median": 49.0108,
+          "min": 48.0761,
+          "n": 3,
+          "stdev": 0.9872,
+          "values": [
+            50.4748,
+            49.0108,
+            48.0761
+          ]
+        },
+        "profile.build_validation_context": {
+          "max": 6.4397,
+          "median": 6.3871,
+          "min": 6.2394,
+          "n": 3,
+          "stdev": 0.0848,
+          "values": [
+            6.3871,
+            6.4397,
+            6.2394
+          ]
+        },
+        "profile.ensure_scene": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "profile.load_scene": {
+          "max": 1.9468,
+          "median": 1.9415,
+          "min": 1.9156,
+          "n": 3,
+          "stdev": 0.0136,
+          "values": [
+            1.9415,
+            1.9468,
+            1.9156
+          ]
+        },
+        "profile.validate_artifact": {
+          "max": 2.43,
+          "median": 2.4263,
+          "min": 2.3417,
+          "n": 3,
+          "stdev": 0.0408,
+          "values": [
+            2.3417,
+            2.43,
+            2.4263
+          ]
+        },
+        "profile.validate_contract": {
+          "max": 0.1353,
+          "median": 0.1328,
+          "min": 0.1308,
+          "n": 3,
+          "stdev": 0.0018,
+          "values": [
+            0.1353,
+            0.1328,
+            0.1308
+          ]
+        },
+        "simulation_start": {
+          "max": 0.2492,
+          "median": 0.2085,
+          "min": 0.171,
+          "n": 3,
+          "stdev": 0.0319,
+          "values": [
+            0.2492,
+            0.171,
+            0.2085
+          ]
+        },
+        "snapshot_write": {
+          "max": 0.6031,
+          "median": 0.5653,
+          "min": 0.4569,
+          "n": 3,
+          "stdev": 0.062,
+          "values": [
+            0.5653,
+            0.4569,
+            0.6031
+          ]
+        },
+        "startup_total_wall_s": {
+          "max": 88.3999,
+          "median": 86.1355,
+          "min": 85.256,
+          "n": 3,
+          "stdev": 1.3244,
+          "values": [
+            88.3999,
+            86.1355,
+            85.256
+          ]
+        },
+        "zmq_connect": {
+          "max": 0.4024,
+          "median": 0.335,
+          "min": 0.3259,
+          "n": 3,
+          "stdev": 0.0341,
+          "values": [
+            0.4024,
+            0.335,
+            0.3259
+          ]
+        }
+      },
+      "n": 3
+    },
+    "noload": {
+      "cleanup_ok": true,
+      "environment": {
+        "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+        "artifact_layout_digest": "ed7759fddfc55eb546fd29363cea003898236cac6a85b32f2cf9717b72afddef",
+        "config_digest": "c132340c0cdbbbfcb8ebf10a0f42a73d260d14d2aa267801c676e8ba30a5ae9d",
+        "layout_digest": "ed7759fddfc55eb546fd29363cea003898236cac6a85b32f2cf9717b72afddef",
+        "manifest_digest": "70457326be098844fe778f3f1962a61763352e27d7a461a63d7b1b7d9f8274f1",
+        "simulator": {
+          "engine": "bullet",
+          "engine_code": 0,
+          "product_version": "4.10.0.0",
+          "simulation_step": 0.05,
+          "version_major_minor": "4.10"
+        }
+      },
+      "environment_consistent": true,
+      "excluded": [],
+      "files": [
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_noload_1.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_noload_2.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_noload_3.json"
+      ],
+      "included": [
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_noload_1.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_noload_2.json",
+        "docs\\implementation\\evidence\\simulation\\v1_startup_timing_ab_20261129_noload_3.json"
+      ],
+      "leftover": [
+        []
+      ],
+      "metrics": {
+        "batch_resolve": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "build.base_components": {
+          "max": 0.1005,
+          "median": 0.0141,
+          "min": 0.0133,
+          "n": 3,
+          "stdev": 0.0409,
+          "values": [
+            0.0141,
+            0.1005,
+            0.0133
+          ]
+        },
+        "build.ik_initialize_total": {
+          "max": 0.2383,
+          "median": 0.1451,
+          "min": 0.1425,
+          "n": 3,
+          "stdev": 0.0446,
+          "values": [
+            0.1451,
+            0.2383,
+            0.1425
+          ]
+        },
+        "build.shadow_runtime": {
+          "max": 20.0158,
+          "median": 19.8972,
+          "min": 19.5133,
+          "n": 3,
+          "stdev": 0.2145,
+          "values": [
+            20.0158,
+            19.5133,
+            19.8972
+          ]
+        },
+        "build.suction_controllers": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "build_components": {
+          "max": 20.1652,
+          "median": 20.0435,
+          "min": 19.7563,
+          "n": 3,
+          "stdev": 0.1714,
+          "values": [
+            20.1652,
+            19.7563,
+            20.0435
+          ]
+        },
+        "cleanup.lifecycle_finish": {
+          "max": 0.1437,
+          "median": 0.1056,
+          "min": 0.0979,
+          "n": 3,
+          "stdev": 0.02,
+          "values": [
+            0.1056,
+            0.0979,
+            0.1437
+          ]
+        },
+        "cleanup.runtime_destroy": {
+          "max": 4.3924,
+          "median": 4.3808,
+          "min": 4.1562,
+          "n": 3,
+          "stdev": 0.1087,
+          "values": [
+            4.1562,
+            4.3808,
+            4.3924
+          ]
+        },
+        "cleanup.stop_simulation": {
+          "max": 0.5924,
+          "median": 0.585,
+          "min": 0.5438,
+          "n": 3,
+          "stdev": 0.0214,
+          "values": [
+            0.5924,
+            0.585,
+            0.5438
+          ]
+        },
+        "derived.adopt_in_artifact_load_s": {
+          "max": 0.0,
+          "median": 0.0,
+          "min": 0.0,
+          "n": 3,
+          "stdev": 0.0,
+          "values": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "derived.adopt_in_ensure_scene_s": {
+          "max": 60.0444,
+          "median": 57.9888,
+          "min": 57.8571,
+          "n": 3,
+          "stdev": 1.0015,
+          "values": [
+            60.0444,
+            57.8571,
+            57.9888
+          ]
+        },
+        "derived.adopt_total_s": {
+          "max": 60.0444,
+          "median": 57.9888,
+          "min": 57.8571,
+          "n": 3,
+          "stdev": 1.0015,
+          "values": [
+            60.0444,
+            57.8571,
+            57.9888
+          ]
+        },
+        "derived.ensure_scene_other_s": {
+          "max": 0.0101,
+          "median": 0.0097,
+          "min": 0.0096,
+          "n": 3,
+          "stdev": 0.0002,
+          "values": [
+            0.0101,
+            0.0096,
+            0.0097
+          ]
+        },
+        "derived.ensure_scene_s": {
+          "max": 60.0545,
+          "median": 57.9985,
+          "min": 57.8667,
+          "n": 3,
+          "stdev": 1.0017,
+          "values": [
+            60.0545,
+            57.8667,
+            57.9985
+          ]
+        },
+        "derived.prepare_start_validation_other_s": {
+          "max": 0.1248,
+          "median": 0.1157,
+          "min": 0.0472,
+          "n": 3,
+          "stdev": 0.0346,
+          "values": [
+            0.1157,
+            0.0472,
+            0.1248
+          ]
+        },
+        "derived.prepare_start_validation_s": {
+          "max": 70.5333,
+          "median": 68.2257,
+          "min": 68.0899,
+          "n": 3,
+          "stdev": 1.1212,
+          "values": [
+            70.5333,
+            68.0899,
+            68.2257
+          ]
+        },
+        "lifecycle_init": {
+          "max": 0.0144,
+          "median": 0.0134,
+          "min": 0.0129,
+          "n": 3,
+          "stdev": 0.0006,
+          "values": [
+            0.0134,
+            0.0129,
+            0.0144
+          ]
+        },
+        "logger_setup": {
+          "max": 0.0009,
+          "median": 0.0006,
+          "min": 0.0005,
+          "n": 3,
+          "stdev": 0.0002,
+          "values": [
+            0.0009,
+            0.0005,
+            0.0006
+          ]
+        },
+        "prepare_start_validation": {
+          "max": 70.5333,
+          "median": 68.2257,
+          "min": 68.0899,
+          "n": 3,
+          "stdev": 1.1212,
+          "values": [
+            70.5333,
+            68.0899,
+            68.2257
+          ]
+        },
+        "process_import": {
+          "max": 3.3217,
+          "median": 2.7056,
+          "min": 2.6171,
+          "n": 3,
+          "stdev": 0.3134,
+          "values": [
+            3.3217,
+            2.7056,
+            2.6171
+          ]
+        },
+        "profile.adopt_stage4_scene": {
+          "max": 60.0444,
+          "median": 57.9888,
+          "min": 57.8571,
+          "n": 3,
+          "stdev": 1.0015,
+          "values": [
+            60.0444,
+            57.8571,
+            57.9888
+          ]
+        },
+        "profile.build_validation_context": {
+          "max": 7.7609,
+          "median": 7.4383,
+          "min": 7.3739,
+          "n": 3,
+          "stdev": 0.1693,
+          "values": [
+            7.7609,
+            7.4383,
+            7.3739
+          ]
+        },
+        "profile.ensure_scene": {
+          "max": 60.0545,
+          "median": 57.9985,
+          "min": 57.8667,
+          "n": 3,
+          "stdev": 1.0017,
+          "values": [
+            60.0545,
+            57.8667,
+            57.9985
+          ]
+        },
+        "profile.validate_artifact": {
+          "max": 2.6097,
+          "median": 2.5861,
+          "min": 2.4732,
+          "n": 3,
+          "stdev": 0.0596,
+          "values": [
+            2.4732,
+            2.6097,
+            2.5861
+          ]
+        },
+        "profile.validate_contract": {
+          "max": 0.1424,
+          "median": 0.129,
+          "min": 0.128,
+          "n": 3,
+          "stdev": 0.0066,
+          "values": [
+            0.129,
+            0.128,
+            0.1424
+          ]
+        },
+        "simulation_start": {
+          "max": 0.2576,
+          "median": 0.2215,
+          "min": 0.1941,
+          "n": 3,
+          "stdev": 0.026,
+          "values": [
+            0.2576,
+            0.1941,
+            0.2215
+          ]
+        },
+        "snapshot_write": {
+          "max": 0.5849,
+          "median": 0.5605,
+          "min": 0.4524,
+          "n": 3,
+          "stdev": 0.0576,
+          "values": [
+            0.5849,
+            0.4524,
+            0.5605
+          ]
+        },
+        "startup_total_wall_s": {
+          "max": 95.1523,
+          "median": 91.9729,
+          "min": 91.569,
+          "n": 3,
+          "stdev": 1.6025,
+          "values": [
+            95.1523,
+            91.569,
+            91.9729
+          ]
+        },
+        "zmq_connect": {
+          "max": 0.3479,
+          "median": 0.2798,
+          "min": 0.2658,
+          "n": 3,
+          "stdev": 0.0359,
+          "values": [
+            0.2658,
+            0.3479,
+            0.2798
+          ]
+        }
+      },
+      "n": 3
+    }
+  }
+}

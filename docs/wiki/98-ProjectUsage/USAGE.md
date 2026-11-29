@@ -706,12 +706,19 @@ planner 墙钟、按臂统计和按阶段统计（`by_phase`），`off` 时为 `
   `build_components`、`snapshot_write`、`simulation_start`；`build_components`
   另给出 `build.base_components`、`build.ik_initialize_total`、
   `build.shadow_runtime`、`build.suction_controllers` 子项（与主项重叠）。
-  `profile.*` 子项用于拆分加载/校验内部耗时：`profile.adopt_stage4_scene`、
-  `profile.ensure_scene`、`profile.build_validation_context`、
-  `profile.validate_artifact`、`profile.validate_contract`，它们可能包含在
-  `artifact_load` 或 `prepare_start_validation` 内；**这些子项和 `build.*`
-  都是重叠计时，不能相加，真实启动总时间只看 `startup_total_wall`。**
-  `--probe` 时追加 `post_start.conveyor_drive_probe`。
+  `profile.*` 子项用于拆分加载/校验内部耗时：`profile.load_scene`（独立的
+  `sim.loadScene` 计时）、`profile.adopt_stage4_scene`（历史键名，现由
+  `adopt_flow_scene` 产生）、`profile.ensure_scene`、
+  `profile.build_validation_context`、`profile.validate_artifact`、
+  `profile.validate_contract`；JSON 的 `parent` 字段记录嵌套关系，
+  `derived` 给出 `artifact_load_other_s`、
+  `artifact_load_minus_adopt_s`、`prepare_start_validation_other_s` 等
+  可复算关系。**这些子项和 `build.*` 都是重叠计时，不能相加，真实启动总
+  时间只看 `startup_total_wall`。** `--probe` 时追加
+  `post_start.conveyor_drive_probe`。
+- JSON 还记录 `simulator`、`config_digest`、`layout_digest`（当前代码）、
+  `artifact_id`/`manifest_digest`/`artifact_layout_digest`（加载工件），以及
+  清理后的 `leftover` 与 `cleanup_ok`；发现 `Shadow_*` 残留时打印警告。
 - 结果输出到 stdout 表格和
   `docs/implementation/runs/startup_timing_<stamp>.json`。停仿真、销毁影子臂、
   结束运行记录/生命周期等清理动作单独计时，不计入“进程开始 → 仿真启动”总计。
@@ -721,6 +728,22 @@ planner 墙钟、按臂统计和按阶段统计（`by_phase`），`off` 时为 `
   不需要该记录时使用 `--run-records off`。
 - 脚本不是 pytest 钩子，也不会被 `flexible-factory` 自动调用；运行前需启动
   CoppeliaSim 和 ZMQ 23000，并先从仓库根目录执行 `uv sync`。
+
+### 启动计时 A/B（load vs --no-load）
+
+同一机器、同一工件和同一 CoppeliaSim 版本上，按 `load`、
+`--no-load` 交替至少 3 次/组；`load` 包含 manifest/摘要、`sim.loadScene`
+和 adopt，`--no-load` 只做已加载场景的 adopt 与启动点校验。先跑一次预热，
+再用 `--out` 指定稳定文件名记录正式 3 组，最后汇总：
+
+    uv run python tools/compare_startup_timings.py \
+      --group load=docs/implementation/runs/startup_ab/load_*.json \
+      --group noload=docs/implementation/runs/startup_ab/noload_*.json \
+      --out docs/implementation/runs/startup_ab/summary.json
+
+汇总工具只读 JSON、不连接 CoppeliaSim，输出每组 min/median/max/总体标准
+差、关键阶段中位数和相对基线差值；含 `error` 的运行会被排除并列出。
+A/B 结论只对同机、同工件、同仿真器版本有效，不能外推为跨机器/跨场景保证。
 
 ## 产物与日志
 
@@ -754,5 +777,6 @@ planner 墙钟、按臂统计和按阶段统计（`by_phase`），`off` 时为 `
 本节、[资源目录数据库化实施报告](../../implementation/reports/data-platform/v1-catalog-persistence.md)、
 [知识图谱导入实施报告](../../implementation/reports/data-platform/v1-knowledge-graph-import.md)
 与[运行记录实施报告](../../implementation/reports/data-platform/v1-run-record-persistence.md)。
-修改 `tools/measure_startup_stages.py` 的启动路径、计时阶段名或输出字段时，
-同步更新本文件的“启动阶段计时”一节。
+修改 `tools/measure_startup_stages.py` 的启动路径、计时阶段名或输出字段，
+或修改 `tools/compare_startup_timings.py` 的分组/汇总字段时，同步更新本文件
+的“启动阶段计时”一节。

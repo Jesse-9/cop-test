@@ -491,7 +491,9 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   在 `start_stepping` 后截断。2026-11-12 两次 `load` 和一次 `--no-load`
   结果见[启动性能优化报告](docs/implementation/reports/simulation/v1-startup-performance-optimization.md)
   与[计时证据](docs/implementation/evidence/simulation/)；这些是性能测量，
-  不是功能验收结论。
+  不是功能验收结论。2026-11-29 已补充 `loadScene` 独立计时、布局/工件摘要
+  和同机 `load`/`--no-load` A/B，汇总工具
+  `tools/compare_startup_timings.py` 只读 JSON、不连接 CoppeliaSim。
 - 纯逻辑测试：`python -m pytest -q`（无仿真环境）。本轮新增目录持久化
   测试 `tests/test_v1_catalog_persistence.py`、知识图谱测试
   `tests/test_v1_knowledge_graph.py` 和运行记录测试

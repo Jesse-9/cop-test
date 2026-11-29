@@ -21,7 +21,7 @@
 |---|---|
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](plans/production-flow/v1-stage-05-remaining-work.md) |
 | 运动规划效率 | [P2 热点与 P3 贝塞尔](plans/simulation/simulation-motion-planning-performance-remaining.md)（全阶段缓存、计时与实机对照已实施） |
-| 启动性能 | [P4 与剩余计时归因](plans/simulation/v1-startup-performance-optimization-remaining.md) |
+| 启动性能 | [P4 长驻 worker 复用（暂缓）](plans/simulation/v1-startup-performance-optimization-remaining.md)（计时归因与同机 A/B 已实施） |
 | 数据平台 | [资源目录与知识图谱剩余工作](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) · [数据库仪表盘优化](plans/data-platform/db-dashboard-frontend-optimization.md) · [仪表盘 UI 蓝图](plans/data-platform/db-dashboard-ui-blueprint.md) |
 
 已完成的规划原文统一在 [archive-plans/](archive-plans/README.md)；活动规划
@@ -87,7 +87,7 @@
 | 类型 | 文档 |
 |---|---|
 | 活动方案 | [运动规划效率剩余工作](plans/simulation/simulation-motion-planning-performance-remaining.md) · [启动性能剩余工作](plans/simulation/v1-startup-performance-optimization-remaining.md) |
-| 归档方案 | [仿真模块代码优化完整方案](archive-plans/simulation/simulation-code-optimization-plan.md) · [仿真模块代码优化剩余工作](archive-plans/simulation/simulation-code-optimization-remaining.md) · [运动规划性能与路径回放完整方案](archive-plans/simulation/simulation-motion-planning-performance.md) · [五臂路径回放扩展](archive-plans/simulation/v1-all-arm-path-reuse-extension.md) · [全阶段路径缓存原文](archive-plans/simulation/simulation-motion-planning-performance-remaining.md) · [启动性能完整方案](archive-plans/simulation/v1-startup-performance-optimization.md) |
+| 归档方案 | [仿真模块代码优化完整方案](archive-plans/simulation/simulation-code-optimization-plan.md) · [仿真模块代码优化剩余工作](archive-plans/simulation/simulation-code-optimization-remaining.md) · [运动规划性能与路径回放完整方案](archive-plans/simulation/simulation-motion-planning-performance.md) · [五臂路径回放扩展](archive-plans/simulation/v1-all-arm-path-reuse-extension.md) · [全阶段路径缓存原文](archive-plans/simulation/simulation-motion-planning-performance-remaining.md) · [启动性能完整方案](archive-plans/simulation/v1-startup-performance-optimization.md) · [启动性能剩余工作原文](archive-plans/simulation/v1-startup-performance-optimization-remaining.md) |
 | 报告 | [仿真模块代码优化报告](reports/simulation/v1-simulation-code-optimization.md) · [规划检查复用报告](reports/simulation/v1-simulation-code-optimization-performance.md) · [运动规划性能报告](reports/simulation/v1-motion-planning-performance.md) · [五臂路径回放扩展报告](reports/simulation/v1-all-arm-path-reuse.md) · [全阶段路径复用报告](reports/simulation/v1-all-phase-path-reuse.md) · [运行录像报告](reports/simulation/v1-simulation-recording.md) · [启动性能优化报告](reports/simulation/v1-startup-performance-optimization.md) |
 | 参考 | [仿真模块清单](reference/simulation/simulation-module-inventory.md) |
 | 证据 | [仿真工程证据](evidence/simulation/) |
