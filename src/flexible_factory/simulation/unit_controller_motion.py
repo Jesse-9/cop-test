@@ -456,6 +456,7 @@ class MotionUnitController(BaseUnitController):
                     "attempts": plan.attempts,
                     "branch_anchor": plan.branch_anchor,
                     "timings": plan.timings,
+                    "work": plan.work,
                     "plan_source": plan.plan_source or "online",
                     "replay": plan.replay,
                 })

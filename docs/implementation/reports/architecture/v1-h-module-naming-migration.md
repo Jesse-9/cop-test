@@ -178,7 +178,7 @@ CoppeliaSim、文件系统实现或 CLI）：
 - `docs/implementation/reference/simulation/simulation-module-inventory.md`；
 - `docs/scene_artifacts/README.md`：说明新 manifest schema 2.1 与旧 2.0
   读取兼容；
-- `docs/implementation/plans/simulation/simulation-code-optimization-remaining.md`：
+- `docs/implementation/archive-plans/simulation/simulation-code-optimization-remaining.md`：
   模块重命名标记为已实施，只保留性能剩余工作；
 - 学习导读 01/02/03/05/08 和柔性车间当前业务/领域/规划文档中的类名；
 - `CHANGELOG.md`；

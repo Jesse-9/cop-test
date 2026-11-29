@@ -3,12 +3,14 @@ title: 仿真模块清单与命名边界
 type: reference
 status: review
 created: 2026-11-06
-updated: 2026-11-27
+updated: 2026-11-29
 scope: src/flexible_factory/simulation
 related:
   - docs/implementation/archive-plans/simulation/simulation-code-optimization-plan.md
+  - docs/implementation/archive-plans/simulation/simulation-code-optimization-remaining.md
   - docs/implementation/archive-plans/simulation/v1-startup-performance-optimization.md
   - docs/implementation/reports/simulation/v1-simulation-code-optimization.md
+  - docs/implementation/reports/simulation/v1-simulation-code-optimization-performance.md
   - docs/implementation/reports/simulation/v1-startup-performance-optimization.md
   - docs/implementation/reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md
 ---
@@ -75,9 +77,9 @@ related:
 | `agv.py` / `agv_route.py` | AGV 车体与航线控制 | 协调器独占 AGV 驱动 |
 | `device_binding.py` | 设备 ID → 场景 alias/资源/区域静态绑定 | 不持有句柄；与已删除的 `device_handle_map.py` 职责不同 |
 | `runtime_common.py` | 单臂影子臂/碰撞集合/规划器/锁存构建与共享容器 | Stage3/v1 共用；场景障碍策略仍在 `runtime.py`；`DiscoveryCache` 只在一次停止态构建内复用发现结果 |
-| `motion/plan_types.py` | 计划状态、预算、上下文与结果类型 | `path_planning` 重导出 |
-| `motion/plan_checks.py` | `ConfigurationChecker` 构型/段检查 | 不改变检查序列与容差 |
-| `motion/plan_search.py` | `LocalPlanner` 有限局部搜索 | 候选顺序、预算与安全检查不变 |
+| `motion/plan_types.py` | 计划状态、预算、上下文与结果类型 | `path_planning` 重导出；`work` 为只读性能计数，不参与判定 |
+| `motion/plan_checks.py` | `ConfigurationChecker` 构型/段检查 | 同一规划内相同构型/上下文/选项复用结果；检查序列与容差不变，执行期禁用 |
+| `motion/plan_search.py` | `LocalPlanner` 有限局部搜索 | 候选顺序、预算与安全检查不变；输出 IK/净距计时与计划工作统计 |
 | `motion/plan_postprocess.py` | 成功计划的平滑/压缩 | 开关、容差与恢复语义不变 |
 | `motion/path_library.py` / `motion/path_reuse.py` | 固定动作路径记录、精确匹配与可选回放策略 | 默认 `CACHE_THEN_PLAN`（`off` 关闭）；五臂接入 `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING`，阶段标识 `<STATE>:<variant>`；在线规划在阶段复核后 `commit()` 写回；记录在 `docs/path_library`；A/C/E 固定汇、B/D AGV 托盘变化时回退；不保存句柄/旧 context，回放不取消执行期联锁 |
 | `motion/branch.py` / `collisions.py` / `contact.py` | 腕部分支、碰撞查询与集合构建（含只读发现缓存）、接触几何 | 运动层安全判据 |

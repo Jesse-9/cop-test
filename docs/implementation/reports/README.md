@@ -59,6 +59,7 @@ updated: 2026-11-29
 | 报告 | 范围 |
 |---|---|
 | [仿真模块代码优化](simulation/v1-simulation-code-optimization.md) | 控制器/runtime/规划器维护 |
+| [规划检查复用](simulation/v1-simulation-code-optimization-performance.md) | P3 5.3 固定 A 臂 `PLACING` 段重复构型检查复用 |
 | [运动规划性能](simulation/v1-motion-planning-performance.md) | P0 计时与 P1 路径回放 |
 | [五臂路径回放扩展](simulation/v1-all-arm-path-reuse.md) | 五臂 `PLACING` 实机对照 |
 | [全阶段路径复用](simulation/v1-all-phase-path-reuse.md) | 五阶段缓存、复核后写回、默认启用；focused + dual full_flow 实机对照（15/49 回放），single 失败 attempt 保留 |

@@ -236,7 +236,10 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
   启动摘要字段与顺序是诊断/验收接口，重排或改名需按契约变更处理。
 - `simulation/motion/path_planning.py` 是 `plan_types` / `plan_checks` /
   `plan_search` / `plan_postprocess` 的兼容导出层；拆分不得改变检查顺序、
-  容差、预算或规划算法。
+  容差、预算或规划算法。`PlanBudget` 在同一规划内缓存完全相同的
+  `ConfigurationChecker.check()` 结果（键含构型、上下文语义和检查选项），
+  规划结束即禁用；执行期不得复用规划碰撞结果。`MotionPlan.work` 只记录
+  IK/碰撞/净距查询计数与耗时，不参与安全判定。
 - `simulation/motion/path_library.py` 只做固定动作关节路径的精确键匹配与
   JSON 存取（记录版本 `v1_path_record_20261128`，旧版
   `v1_path_record_20261121` 可读不可写）；`path_reuse.py` 提供
@@ -505,12 +508,17 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   确认 `ArmExecutor` 向非 `PLACING` 阶段控制器注入策略；
   `tests/test_v1_path_library_artifacts.py`
   校验 `docs/path_library` 的实际记录。`MotionPlan.timings` 记录搜索/复核/
-  后处理墙钟。focused 仿真（需要 `FLEXIBLE_FACTORY_SIM=1` 和
+  后处理墙钟，`MotionPlan.work` 记录 IK/碰撞/净距查询计数与命中；
+  `tests/test_v1_motion_path_planning.py` 覆盖同规划重复构型复用、
+  上下文差异不复用和规划后禁用缓存。focused 仿真（需要 `FLEXIBLE_FACTORY_SIM=1` 和
   CoppeliaSim 4.10）保留 `tests/test_v1_stage2_arm_sim.py -k path_reuse`
   （显式限定 `PLACING` 以保持固定动作回归）。focused 与 dual `full_flow` 实机对照已完成（第二次 15/49 回放，
   规划墙钟 -55.3 s，总仿真时间未降；single 第二次 attempt 失败保留），
   见[全阶段路径复用报告](docs/implementation/reports/simulation/v1-all-phase-path-reuse.md)；
-  P2/P3 仍在活动规划。
+  P3 5.3 固定 A 臂 `PLACING` 段的规划检查复用已完成（碰撞查询 -47%、
+  规划墙钟 -14.1%，采样/容差/联锁未改），见
+  [规划检查复用报告](docs/implementation/reports/simulation/v1-simulation-code-optimization-performance.md)；
+  运动规划 P2/P3 仍在活动规划。
 - 订单 DAG 纯逻辑/API 测试（不需要 CoppeliaSim）：
   `tests/test_v1_order_foundation.py`（契约/校验/编译/digest）、
   `tests/test_v1_order_failure_isolation.py`（NODE/GLOBAL 与收敛）、

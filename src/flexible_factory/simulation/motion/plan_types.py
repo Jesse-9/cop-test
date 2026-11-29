@@ -69,7 +69,11 @@ class PlanBudgetExceeded(RuntimeError):
 
 
 class PlanBudget:
-    """采样数与墙钟预算; 超限必须返回“验证未完成”, 不能截断当通过."""
+    """采样数与墙钟预算; 超限必须返回“验证未完成”, 不能截断当通过.
+
+    同时累计一次规划的 IK/碰撞/净距查询计数与耗时. 这些字段只用于
+    性能基线诊断, 不参与任何安全检查或预算判定.
+    """
 
     def __init__(self, wall_s: float = cfg.PLAN_WALL_BUDGET_S,
                  max_samples: int = cfg.PLAN_MAX_TOTAL_SAMPLES):
@@ -78,6 +82,21 @@ class PlanBudget:
         self.max_samples = int(max_samples)
         self.samples = 0
         self.configs = 0
+        self.ik_calls = 0
+        self.ik_seeds = 0
+        self.ik_candidates = 0
+        self.ik_wall_s = 0.0
+        self.config_checks = 0
+        self.segment_checks = 0
+        self.collision_wall_s = 0.0
+        self.distance_queries = 0
+        self.distance_wall_s = 0.0
+        # 同一次规划内相同构型/语义/检查选项的重复查询直接复用结果.
+        # 只缓存完整完成的单构型检查; 场景在规划期间静止, 缓存随预算对象
+        # 生命周期结束, 不跨计划复用.
+        self.check_cache: dict = {}
+        self.check_hits = 0
+        self.cache_enabled = False
 
     def tick(self, configs: int = 1) -> None:
         self.configs += int(configs)
@@ -88,6 +107,59 @@ class PlanBudget:
         if time.monotonic() - self.started > self.wall_s:
             raise PlanBudgetExceeded(
                 f"墙钟 {time.monotonic() - self.started:.2f}s > {self.wall_s}s")
+
+    def record_ik(self, seeds: int, candidates: int,
+                  wall_s: float) -> None:
+        self.ik_calls += 1
+        self.ik_seeds += int(seeds)
+        self.ik_candidates += int(candidates)
+        self.ik_wall_s += float(wall_s)
+
+    def record_collision(self, wall_s: float) -> None:
+        self.config_checks += 1
+        self.collision_wall_s += float(wall_s)
+
+    def record_segment(self) -> None:
+        self.segment_checks += 1
+
+    def record_distance(self, wall_s: float) -> None:
+        self.distance_queries += 1
+        self.distance_wall_s += float(wall_s)
+
+    def begin_plan(self) -> None:
+        """清空跨计划复用的预算对象上的工作统计与检查缓存."""
+        self.check_cache.clear()
+        self.check_hits = 0
+        self.cache_enabled = True
+        self.ik_calls = 0
+        self.ik_seeds = 0
+        self.ik_candidates = 0
+        self.ik_wall_s = 0.0
+        self.config_checks = 0
+        self.segment_checks = 0
+        self.collision_wall_s = 0.0
+        self.distance_queries = 0
+        self.distance_wall_s = 0.0
+
+    def end_plan(self) -> None:
+        """规划结束后禁用缓存, 防止执行期复用规划时的碰撞结果."""
+        self.cache_enabled = False
+        self.check_cache.clear()
+
+    def work_dict(self) -> dict:
+        """性能基线字段; 不含预算/采样总量 (已有 ``samples``/``configs``)."""
+        return {
+            "ik_calls": self.ik_calls,
+            "ik_seeds": self.ik_seeds,
+            "ik_candidates": self.ik_candidates,
+            "ik_wall_s": round(self.ik_wall_s, 6),
+            "config_checks": self.config_checks,
+            "check_hits": self.check_hits,
+            "segment_checks": self.segment_checks,
+            "collision_wall_s": round(self.collision_wall_s, 6),
+            "distance_queries": self.distance_queries,
+            "distance_wall_s": round(self.distance_wall_s, 6),
+        }
 
     @property
     def elapsed(self) -> float:
@@ -282,6 +354,8 @@ class MotionPlan:
     diagnostics: dict = field(default_factory=dict)
     # P0 计时基线: 只汇总规划阶段耗时, 不逐 tick 记录.
     timings: dict = field(default_factory=dict)
+    # P3 5.3 性能基线: IK/碰撞/净距查询计数与耗时, 只测量不参与判定.
+    work: dict = field(default_factory=dict)
     # 固定路径复用: "cache" / "online" / "" (未知来源).
     plan_source: str = ""
     # 回放来源、命中的记录 ID 和 PR_* 阶段; 在线计划为空.
@@ -308,6 +382,7 @@ class MotionPlan:
             "smoothing": self.smoothing,
             "diagnostics": self.diagnostics,
             "timings": self.timings,
+            "work": self.work,
             "plan_source": self.plan_source,
             "replay": self.replay,
             "waypoints": [[round(float(v), 6) for v in q]

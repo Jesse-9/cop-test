@@ -1,0 +1,292 @@
+{
+  "case": "v1_planning_check_cache",
+  "date": "2026-11-29",
+  "artifact_id": "v1/L5_UFLOW/v005_20261117_110924",
+  "simulator": "CoppeliaSim 4.10.0.0 / ZMQ 23000",
+  "device": "arm_A",
+  "operation": "housing_direct_A",
+  "phase": "PLACING:place",
+  "fixed_action": "同一场景、A 臂、固定 conveyor→handoff 任务；只比较 online PLACING 规划",
+  "policy": "run1 PLAN_ONLY 在线规划并导出；run2 CACHE_ONLY 回放同一记录",
+  "baseline": {
+    "source_run": "docs/implementation/runs/v1_motion_path_reuse_path_reuse_run1_20261129_123955.json",
+    "task_status": "DONE",
+    "plan_status": "DIRECT_OK",
+    "strategy": "lock:direct",
+    "safety_engaged": false,
+    "timings": {
+      "search_wall_s": 1.891,
+      "verify_wall_s": 1.515,
+      "postprocess_wall_s": 0.875
+    },
+    "plan_wall_s": 5.016,
+    "work": {
+      "ik_calls": 25,
+      "ik_seeds": 25,
+      "ik_candidates": 25,
+      "ik_wall_s": 0.343,
+      "config_checks": 95,
+      "check_hits": 0,
+      "segment_checks": 45,
+      "collision_wall_s": 1.592,
+      "distance_queries": 21,
+      "distance_wall_s": 0.499
+    },
+    "samples": 51,
+    "configs": 51,
+    "metrics_totals": {
+      "segments": 1,
+      "tv_total": 1.191165,
+      "max_step": 0.142306,
+      "points": 21
+    },
+    "min_workcell_distance": 0.01465,
+    "min_load_distance": 0.0,
+    "execution": {
+      "steps": 81,
+      "commands": 20,
+      "sim_duration": 4.0,
+      "tv_total": 1.190071,
+      "max_step": 0.03754
+    },
+    "target_error": {
+      "pos": 0.000844590433287048,
+      "ang": 0.0013697895511679957
+    },
+    "record_id": "80abb9fdb4ef03f6"
+  },
+  "cache": {
+    "source_runs": [
+      "docs/implementation/runs/v1_motion_path_reuse_path_reuse_run1_20261129_125213.json",
+      "docs/implementation/runs/v1_motion_path_reuse_path_reuse_run1_20261129_130337.json",
+      "docs/implementation/runs/v1_motion_path_reuse_path_reuse_run1_20261129_133258.json"
+    ],
+    "run1": {
+      "task_status": "DONE",
+      "plan_status": "DIRECT_OK",
+      "strategy": "lock:direct",
+      "safety_engaged": false,
+      "timings": {
+        "search_wall_s": 1.687,
+        "verify_wall_s": 0.922,
+        "postprocess_wall_s": 0.875
+      },
+      "plan_wall_s": 4.218,
+      "work": {
+        "ik_calls": 25,
+        "ik_seeds": 25,
+        "ik_candidates": 25,
+        "ik_wall_s": 0.357,
+        "config_checks": 51,
+        "check_hits": 44,
+        "segment_checks": 45,
+        "collision_wall_s": 0.753,
+        "distance_queries": 21,
+        "distance_wall_s": 0.484
+      },
+      "samples": 27,
+      "configs": 27,
+      "metrics_totals": {
+        "segments": 1,
+        "tv_total": 1.191165,
+        "max_step": 0.142306,
+        "points": 21
+      },
+      "min_workcell_distance": 0.01465,
+      "min_load_distance": 0.0,
+      "execution": {
+        "steps": 81,
+        "commands": 20,
+        "sim_duration": 4.0,
+        "tv_total": 1.19007,
+        "max_step": 0.03754
+      },
+      "target_error": {
+        "pos": 0.000844590433287048,
+        "ang": 0.0013678184878677898
+      },
+      "record_id": "80abb9fdb4ef03f6"
+    },
+    "run2": {
+      "task_status": "DONE",
+      "plan_status": "DIRECT_OK",
+      "strategy": "lock:direct",
+      "safety_engaged": false,
+      "timings": {
+        "search_wall_s": 1.719,
+        "verify_wall_s": 1.0,
+        "postprocess_wall_s": 0.891
+      },
+      "plan_wall_s": 4.454,
+      "work": {
+        "ik_calls": 25,
+        "ik_seeds": 25,
+        "ik_candidates": 25,
+        "ik_wall_s": 0.358,
+        "config_checks": 51,
+        "check_hits": 44,
+        "segment_checks": 45,
+        "collision_wall_s": 0.935,
+        "distance_queries": 21,
+        "distance_wall_s": 0.471
+      },
+      "samples": 27,
+      "configs": 27,
+      "metrics_totals": {
+        "segments": 1,
+        "tv_total": 1.191165,
+        "max_step": 0.142306,
+        "points": 21
+      },
+      "min_workcell_distance": 0.01465,
+      "min_load_distance": 0.0,
+      "execution": {
+        "steps": 81,
+        "commands": 20,
+        "sim_duration": 4.0,
+        "tv_total": 1.19007,
+        "max_step": 0.03754
+      },
+      "target_error": {
+        "pos": 0.000844590433287048,
+        "ang": 0.0013697895511679957
+      },
+      "record_id": "80abb9fdb4ef03f6"
+    },
+    "run3": {
+      "task_status": "DONE",
+      "plan_status": "DIRECT_OK",
+      "strategy": "lock:direct",
+      "safety_engaged": false,
+      "timings": {
+        "search_wall_s": 1.703,
+        "verify_wall_s": 0.922,
+        "postprocess_wall_s": 0.86
+      },
+      "plan_wall_s": 4.25,
+      "work": {
+        "ik_calls": 25,
+        "ik_seeds": 25,
+        "ik_candidates": 25,
+        "ik_wall_s": 0.33,
+        "config_checks": 51,
+        "check_hits": 44,
+        "segment_checks": 45,
+        "collision_wall_s": 0.832,
+        "distance_queries": 21,
+        "distance_wall_s": 0.468
+      },
+      "samples": 27,
+      "configs": 27,
+      "metrics_totals": {
+        "segments": 1,
+        "tv_total": 1.191165,
+        "max_step": 0.142306,
+        "points": 21
+      },
+      "min_workcell_distance": 0.01465,
+      "min_load_distance": 0.0,
+      "execution": {
+        "steps": 81,
+        "commands": 20,
+        "sim_duration": 4.0,
+        "tv_total": 1.189435,
+        "max_step": 0.03754
+      },
+      "target_error": {
+        "pos": 0.000844590433287048,
+        "ang": 0.0013678184878677898
+      },
+      "record_id": "80abb9fdb4ef03f6"
+    }
+  },
+  "replay": {
+    "source_run": "docs/implementation/runs/v1_motion_path_reuse_path_reuse_run2_20261129_130718.json",
+    "task_status": "DONE",
+    "plan_source": "cache",
+    "plan_status": "OK",
+    "strategy": "replay",
+    "timings": {
+      "search_wall_s": 0.0,
+      "verify_wall_s": 0.0,
+      "postprocess_wall_s": 0.0
+    },
+    "plan_wall_s": 0.016,
+    "work": {},
+    "samples": 0,
+    "configs": 0,
+    "execution": {
+      "steps": 81,
+      "commands": 20,
+      "sim_duration": 4.0,
+      "tv_total": 1.188326,
+      "max_step": 0.03754
+    },
+    "target_error": {
+      "pos": 0.000844590433287048,
+      "ang": 0.0013678184878677898
+    },
+    "replay_phases": [
+      "PR_LOOKUP",
+      "PR_REPLAY",
+      "PR_DONE"
+    ],
+    "record_id": "80abb9fdb4ef03f6"
+  },
+  "comparison": {
+    "plan_wall_s": {
+      "baseline": 5.016,
+      "cache": [4.218, 4.454, 4.25],
+      "mean_delta": -0.709,
+      "mean_ratio": 0.859
+    },
+    "search_wall_s": {
+      "baseline": 1.891,
+      "cache": [1.687, 1.719, 1.703],
+      "mean_delta": -0.188
+    },
+    "verify_wall_s": {
+      "baseline": 1.515,
+      "cache": [0.922, 1.0, 0.922],
+      "mean_delta": -0.567
+    },
+    "postprocess_wall_s": {
+      "baseline": 0.875,
+      "cache": [0.875, 0.891, 0.86],
+      "mean_delta": 0.0
+    },
+    "collision_wall_s": {
+      "baseline": 1.592,
+      "cache": [0.753, 0.935, 0.832],
+      "mean_delta": -0.752
+    },
+    "config_checks": {
+      "baseline": 95,
+      "cache": [51, 51, 51],
+      "check_hits": [44, 44, 44]
+    },
+    "ik_calls": {
+      "baseline": 25,
+      "cache": [25, 25, 25]
+    },
+    "unchanged": [
+      "规划状态 DIRECT_OK / 策略 lock:direct",
+      "规划路径 metrics totals（tv_total、max_step、points）",
+      "执行 steps=81、commands=20、sim_duration=4.0 s",
+      "最小净距 0.01465 m、最小载荷距离 0.0 m",
+      "终点误差 pos=0.000845 m、ang≈0.00137 rad",
+      "路径记录 ID 80abb9fdb4ef03f6"
+    ],
+    "notes": [
+      "samples/configs 是原有预算快照（成功计划在最终复核前写入）；work.config_checks 是包含最终复核的总碰撞查询数，check_hits 是重复复用数，三者不逐项等价。",
+      "IK 调用数未变（25 次）；搜索耗时小幅下降来自重复构型检查复用，不是改变 IK 或采样。",
+      "后处理耗时基本不变，主要仍是逐 waypoint 精确净距查询。"
+    ]
+  },
+  "limitations": [
+    "只覆盖 A 臂固定 PLACING:place 段，不是 full_flow 或全阶段提速结论。",
+    "两次 cache 运行均为同一工件、同一任务、PLAN_ONLY 在线规划；未做其他工件/臂/批次外推。",
+    "缓存只复用同一规划内完全相同的构型、上下文语义和检查选项；规划结束后立即禁用，执行期不复用规划结果。",
+    "未放宽任何碰撞采样、安全容差或执行联锁；不声称总仿真时间下降。"
+  ]
+}

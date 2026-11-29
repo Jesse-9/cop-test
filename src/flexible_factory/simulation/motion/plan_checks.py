@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import time
 from typing import Optional, Sequence
 
 from .. import config_base as base
@@ -53,8 +54,11 @@ class ConfigurationChecker:
 
         ``LocalPlanner.plan`` 每次调用都会把本次规划预算挂到 checker 上;
         规划结束进入执行后必须清除 (或换回长驻预算), 否则执行期逐点复核
-        会继续消耗规划墙钟, 长轨迹会被误判为规划预算超限.
+        会继续消耗规划墙钟, 长轨迹会被误判为规划预算超限. 更换预算时
+        同时禁用旧预算的检查缓存, 防止执行期复用规划结果.
         """
+        if isinstance(self.budget, PlanBudget):
+            self.budget.end_plan()
         self.budget = budget
 
     # ── 基础 ────────────────────────────────────────────────
@@ -107,6 +111,33 @@ class ConfigurationChecker:
                     message=f"腕部分支 {label} 与锚点 {context.branch} "
                             f"不一致或裕量 {margin:.3f} < "
                             f"{context.branch_margin:.3f} rad")
+        allow = (context.allow_target_contact if allow_target_contact is None
+                 else bool(allow_target_contact))
+        final = (bool(getattr(context, "final_contact", False))
+                 if final_contact is None else bool(final_contact))
+        goal_pose = context.goal_pose
+        target_active = (context.target_handle >= 0
+                         and context.material_pose is not None
+                         and context.material_box is not None)
+        cache_key = None
+        cache = None
+        if isinstance(self.budget, PlanBudget) and self.budget.cache_enabled:
+            cache = self.budget.check_cache
+            cache_key = (
+                tuple(values), _context_key(context), bool(allow),
+                bool(final), bool(fast), bool(collect_links),
+                bool(check_self), bool(screen), bool(allow_load_contact))
+            cached = cache.get(cache_key)
+            if cached is not None:
+                # 命中不重复 tick: 没有产生新的碰撞/验证工作.
+                self.budget.check_hits += 1
+                return cached
+
+        def remember(result: ConfigCheck) -> ConfigCheck:
+            if cache is not None:
+                cache[cache_key] = result
+            return result
+
         try:
             tcp = self.probe.tcp_pose()
             links = (self.probe.key_link_poses()
@@ -116,15 +147,6 @@ class ConfigurationChecker:
             return ConfigCheck(PlanStatus.QUERY_UNKNOWN, values,
                                message=f"影子 FK 读取失败: {exc}")
 
-        allow = (context.allow_target_contact if allow_target_contact is None
-                 else bool(allow_target_contact))
-        final = (bool(getattr(context, "final_contact", False))
-                 if final_contact is None else bool(final_contact))
-        goal_pose = context.goal_pose
-
-        target_active = (context.target_handle >= 0
-                         and context.material_pose is not None
-                         and context.material_box is not None)
         contact = None
         if target_active:
             try:
@@ -140,12 +162,19 @@ class ConfigurationChecker:
                           or context.phase in cfg.CONTACT_PHASES) else \
             cfg.COLLISION_MARGIN
         try:
-            results = self.collisions.probe_configuration(
-                check_target=target_active and not context.carrying,
-                allow_target_contact=allow,
-                check_load=bool(context.carrying and not allow_load_contact),
-                margin=margin,
-                check_self=bool(check_self and not fast and not screen))
+            started = time.monotonic()
+            try:
+                results = self.collisions.probe_configuration(
+                    check_target=target_active and not context.carrying,
+                    allow_target_contact=allow,
+                    check_load=bool(
+                        context.carrying and not allow_load_contact),
+                    margin=margin,
+                    check_self=bool(check_self and not fast and not screen))
+            finally:
+                if isinstance(self.budget, PlanBudget):
+                    self.budget.record_collision(
+                        time.monotonic() - started)
         except Exception as exc:
             return ConfigCheck(PlanStatus.QUERY_UNKNOWN, values, tcp=tcp,
                                link_poses=links,
@@ -171,52 +200,56 @@ class ConfigurationChecker:
                     and contact is not None and contact.valid):
                 continue
             if result.name == "links_vs_target":
-                return ConfigCheck(PlanStatus.TARGET_CONTACT_VIOLATION,
-                                   values, tcp=tcp, link_poses=links,
-                                   results=results, contact=contact,
-                                   message=f"非杯口部位与目标物料碰撞: "
-                                           f"{result.pair}")
+                return remember(ConfigCheck(
+                    PlanStatus.TARGET_CONTACT_VIOLATION,
+                    values, tcp=tcp, link_poses=links,
+                    results=results, contact=contact,
+                    message=f"非杯口部位与目标物料碰撞: "
+                            f"{result.pair}"))
             if result.name in ("pad_vs_target",):
-                return ConfigCheck(PlanStatus.TARGET_CONTACT_VIOLATION,
-                                   values, tcp=tcp, link_poses=links,
-                                   results=results, contact=contact,
-                                   message="杯口接触不满足表面几何判据")
-            return ConfigCheck(PlanStatus.PATH_COLLISION, values, tcp=tcp,
-                               link_poses=links, results=results,
-                               contact=contact,
-                               message=f"{result.name} 碰撞对 {result.pair} "
-                                       f"{result.pair_aliases} "
-                                       f"load={None if load_pose is None else [round(v, 4) for v in load_pose[:3]]}")
+                return remember(ConfigCheck(
+                    PlanStatus.TARGET_CONTACT_VIOLATION,
+                    values, tcp=tcp, link_poses=links,
+                    results=results, contact=contact,
+                    message="杯口接触不满足表面几何判据"))
+            return remember(ConfigCheck(
+                PlanStatus.PATH_COLLISION, values, tcp=tcp,
+                link_poses=links, results=results, contact=contact,
+                message=f"{result.name} 碰撞对 {result.pair} "
+                        f"{result.pair_aliases} "
+                        f"load={None if load_pose is None else [round(v, 4) for v in load_pose[:3]]}"))
         near = [r for r in results if r.state is QueryState.NEAR]
         if near:
-            return ConfigCheck(PlanStatus.NEAR_COLLISION, values, tcp=tcp,
-                               link_poses=links, results=results,
-                               contact=contact,
-                               message=f"{near[0].name} 距离 "
-                                       f"{near[0].distance:.4f} m < "
-                                       f"{near[0].threshold} m")
+            return remember(ConfigCheck(
+                PlanStatus.NEAR_COLLISION, values, tcp=tcp,
+                link_poses=links, results=results, contact=contact,
+                message=f"{near[0].name} 距离 "
+                        f"{near[0].distance:.4f} m < "
+                        f"{near[0].threshold} m"))
         if final and target_active:
             if contact is None or not contact.valid:
                 reasons = contact.reasons if contact else ("missing",)
-                return ConfigCheck(PlanStatus.TARGET_CONTACT_VIOLATION,
-                                   values, tcp=tcp, link_poses=links,
-                                   results=results, contact=contact,
-                                   message=f"最终接触构型不满足表面判据: "
-                                           f"{list(reasons)}")
+                return remember(ConfigCheck(
+                    PlanStatus.TARGET_CONTACT_VIOLATION,
+                    values, tcp=tcp, link_poses=links,
+                    results=results, contact=contact,
+                    message=f"最终接触构型不满足表面判据: "
+                            f"{list(reasons)}"))
             if goal_pose is not None:
                 pos_err = math.dist(tcp[:3], [float(v)
                                               for v in goal_pose[:3]])
                 ang_err = quat_angle_between(tcp[3:7], goal_pose[3:7])
                 if pos_err > cfg.EXEC_TCP_POS_TOL or \
                         ang_err > cfg.EXEC_TCP_ANG_TOL:
-                    return ConfigCheck(PlanStatus.GOAL_CONFIG_INVALID, values,
-                                       tcp=tcp, link_poses=links,
-                                       results=results, contact=contact,
-                                       message=f"FK 未到达目标: pos={pos_err:.4f}"
-                                               f" ang={ang_err:.4f}")
-        return ConfigCheck(PlanStatus.OK, values, tcp=tcp,
-                           link_poses=links, results=results,
-                           contact=contact)
+                    return remember(ConfigCheck(
+                        PlanStatus.GOAL_CONFIG_INVALID, values,
+                        tcp=tcp, link_poses=links,
+                        results=results, contact=contact,
+                        message=f"FK 未到达目标: pos={pos_err:.4f}"
+                                f" ang={ang_err:.4f}"))
+        return remember(ConfigCheck(
+            PlanStatus.OK, values, tcp=tcp,
+            link_poses=links, results=results, contact=contact))
 
     # ── 路径段 ──────────────────────────────────────────────
 
@@ -233,6 +266,8 @@ class ConfigurationChecker:
                       ) -> SegmentCheck:
         start = [float(v) for v in q0]
         end = [float(v) for v in q1]
+        if isinstance(self.budget, PlanBudget):
+            self.budget.record_segment()
         collect_links = bool(not fast and not cartesian and not screen)
         check0 = self.check(start, context, fast=fast,
                             allow_target_contact=allow_target_contact,
@@ -356,6 +391,34 @@ class ConfigurationChecker:
                 if math.dist(pa[:3], pb[:3]) > cfg.LINK_MOTION_MAX_DELTA:
                     return True
         return False
+
+
+def _context_key(context: MotionContext) -> tuple:
+    """构型检查缓存键: 只包含 ``check`` 读取的上下文语义.
+
+    场景句柄、集合与接触限幅在规划期间不变; 缓存挂在单次规划的
+    :class:`PlanBudget` 上, 不跨计划复用.
+    """
+    box = context.material_box
+    return (
+        context.phase,
+        int(context.target_handle),
+        None if context.material_pose is None else tuple(
+            float(v) for v in context.material_pose),
+        None if box is None else (
+            tuple(float(v) for v in box.minimum),
+            tuple(float(v) for v in box.maximum)),
+        bool(context.carrying),
+        float(context.cup_radius),
+        context.branch,
+        float(context.branch_margin),
+        None if context.goal_pose is None else tuple(
+            float(v) for v in context.goal_pose),
+        bool(context.allow_target_contact),
+        bool(context.final_contact),
+        bool(context.allow_start_load_contact),
+        bool(context.allow_final_load_contact),
+    )
 
 
 def _lerp(a: Sequence[float], b: Sequence[float], t: float) -> list[float]:

@@ -3,7 +3,7 @@ title: 仿真模块代码优化实施报告 — 控制器取料与运行时装�
 type: report
 status: review
 created: 2026-11-06
-updated: 2026-11-06
+updated: 2026-11-29
 scope: src/flexible_factory/simulation
 ---
 
@@ -20,6 +20,9 @@ P1、P2、P3 5.1/5.3 与第 6 节的实施结果。目标是减少控制器与�
 需要 CoppeliaSim 4.10 + ZMQ 23000 的 Stage2/Stage4 实机测试；本次环境
 未启动仿真器，因此**未执行**实机验收，不能据此宣称 `full_flow` 通过。
 P3 5.2（运行时异常路径资源回滚）未实施；5.3 的性能优化未实施。
+后续 5.3 已由
+[规划检查复用报告](v1-simulation-code-optimization-performance.md)完成，
+本报告的 5.3 结论只对应 2026-11-06 的拆分轮次。
 
 ## 1. P1：控制器输送带取料收敛
 
@@ -235,8 +238,10 @@ v1 `RuntimeBuildError`（旧实现继承 Stage3 异常类），会话资源前�
 ## 7. 未覆盖与后续
 
 - P3 5.2 的运行时异常路径属性恢复未实施；正常 `destroy()` 路径保持原行为；
-- 5.3 的性能优化未实施：没有新的耗时/采样/碰撞查询证据，未调整缓存、
-  采样密度或时间预算；
+- 5.3 的性能优化在本轮未实施：没有新的耗时/采样/碰撞查询证据，未调整缓存、
+  采样密度或时间预算；后续已由
+  [规划检查复用报告](v1-simulation-code-optimization-performance.md)完成固定
+  A 臂 `PLACING` 段的重复构型检查复用；
 - v1 模块重命名未实施：当前没有足够证据表明名称造成持续误导，且需要与
   契约文档、测试和调用方一起迁移；
 - 若后续需要实机结论，应在启动 CoppeliaSim 后运行受影响的 Stage2/Stage4

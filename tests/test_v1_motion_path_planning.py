@@ -6,9 +6,12 @@ import pytest
 
 from flexible_factory.simulation.ur5_ik import IKResult
 from flexible_factory.simulation.motion.branch import branch_ok
+from flexible_factory.simulation.motion.collisions import QueryResult, QueryState
 from flexible_factory.simulation.motion.path_planning import (ConfigCheck, Goal, LocalPlanner,
-                                  MotionContext, PlanBudgetExceeded,
-                                  PlanStatus, SegmentCheck)
+                                  MotionContext, PlanBudget,
+                                  PlanBudgetExceeded, PlanStatus,
+                                  SegmentCheck)
+from flexible_factory.simulation.motion.plan_checks import ConfigurationChecker
 
 WRIST_UP = math.pi / 2
 
@@ -131,6 +134,95 @@ def test_plan_records_search_verify_and_postprocess_timings():
               + plan.timings["postprocess_wall_s"])
     assert plan.wall_s >= summed - 1e-6
     assert plan.as_dict()["timings"] == plan.timings
+    assert plan.as_dict()["work"] == plan.work
+
+
+def test_plan_records_ik_work_counts():
+    """性能基线只记录 IK 调用/种子/候选数, 不参与规划判定."""
+    planner = LocalPlanner(FakeChecker(), FakeIK())
+    plan = planner.plan(start_q(), [goal()], context(),
+                        start_pose=[0.0, 0.0, 0.5, 0, 0, 0, 1])
+    work = plan.work
+    assert work["ik_calls"] >= 1
+    assert work["ik_seeds"] >= work["ik_calls"]
+    assert work["ik_candidates"] >= work["ik_calls"]
+    assert work["ik_wall_s"] >= 0.0
+    assert work["config_checks"] == 0     # FakeChecker 不挂 PlanBudget
+    assert work["distance_queries"] == 0
+
+
+def test_plan_budget_records_work_counters():
+    budget = PlanBudget()
+    budget.record_ik(seeds=3, candidates=2, wall_s=0.5)
+    budget.record_collision(0.25)
+    budget.record_segment()
+    budget.record_distance(0.125)
+    work = budget.work_dict()
+    assert work["ik_calls"] == 1
+    assert work["ik_seeds"] == 3
+    assert work["ik_candidates"] == 2
+    assert work["ik_wall_s"] == 0.5
+    assert work["config_checks"] == 1
+    assert work["check_hits"] == 0
+    assert work["segment_checks"] == 1
+    assert work["collision_wall_s"] == 0.25
+    assert work["distance_queries"] == 1
+    assert work["distance_wall_s"] == 0.125
+
+
+class CountingCollisions:
+    def __init__(self):
+        self.calls = 0
+
+    def probe_configuration(self, **_kwargs):
+        self.calls += 1
+        return [QueryResult("robot_vs_workcell", QueryState.CLEAR)]
+
+
+class QuietProbe:
+    def set_configuration(self, values):
+        self.values = list(values)
+
+    def tcp_pose(self):
+        return [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0]
+
+    def key_link_poses(self):
+        return []
+
+    def load_pose(self):
+        return [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0]
+
+
+def test_configuration_check_cache_reuses_identical_work_only():
+    collisions = CountingCollisions()
+    checker = ConfigurationChecker(None, QuietProbe(), collisions)
+    budget = PlanBudget()
+    checker.set_budget(budget)
+    budget.begin_plan()
+    ctx = MotionContext(phase="LIFT")
+
+    first = checker.check([0.0] * 6, ctx)
+    assert checker.check([0.0] * 6, ctx) is first
+    assert collisions.calls == 1
+    assert budget.check_hits == 1
+
+    checker.check([0.1] * 6, ctx)
+    assert collisions.calls == 2
+
+    # 上下文语义不同 (这里仅 goal_pose) 不得复用
+    checker.check([0.0] * 6, ctx.with_flags(goal_pose=[1.0] * 7))
+    assert collisions.calls == 3
+
+    budget.begin_plan()
+    checker.check([0.0] * 6, ctx)
+    assert collisions.calls == 4
+    assert budget.check_hits == 0
+
+    # 规划结束后的执行期不得复用规划缓存
+    budget.end_plan()
+    checker.check([0.0] * 6, ctx)
+    assert collisions.calls == 5
+    assert budget.check_hits == 0
 
 
 def test_middle_segment_collision_is_not_treated_as_endpoint_only():

@@ -101,9 +101,18 @@ class LocalPlanner:
             # 候选/执行验收允许 20 mrad 的数值误差.
             kwargs = {"lock_joint": int(joint), "lock_value": float(value),
                       "lock_tol": cfg.Q0_LOCK_IK_TOL}
-        results = self.ik.solve_candidates(
-            list(pose), seeds, max_candidates=cfg.IK_MAX_CANDIDATES,
-            dedupe_tol=cfg.IK_DEDUPE_TOL, **kwargs)
+        started = time.monotonic()
+        results = []
+        try:
+            results = self.ik.solve_candidates(
+                list(pose), seeds, max_candidates=cfg.IK_MAX_CANDIDATES,
+                dedupe_tol=cfg.IK_DEDUPE_TOL, **kwargs)
+        finally:
+            budget = getattr(self.checker, "budget", None)
+            if isinstance(budget, PlanBudget):
+                budget.record_ik(
+                    len(seeds), sum(1 for r in results if r.success),
+                    time.monotonic() - started)
         qs = [list(map(float, r.joints)) for r in results if r.success]
         if lock is not None:
             joint, value, tol = lock
@@ -145,15 +154,21 @@ class LocalPlanner:
                              if max_samples is None else int(max_samples)))
         else:
             budget = self.budget or PlanBudget()
+        previous = getattr(self.checker, "budget", None)
+        if isinstance(previous, PlanBudget) and previous is not budget:
+            previous.end_plan()
         self.checker.budget = budget
+        budget.begin_plan()
         anchor, margin = wrist_branch(start_q)
         if anchor is None or margin < cfg.WRIST_BRANCH_MARGIN:
             total = time.monotonic() - started
+            work = budget.work_dict()
+            budget.end_plan()
             return MotionPlan(
                 PlanStatus.WRIST_SINGULARITY,
                 message=f"起始构型腕部裕量 {margin:.3f} < "
                         f"{cfg.WRIST_BRANCH_MARGIN:.3f} rad, 拒绝规划",
-                wall_s=total, timings=_timing_dict(timings))
+                wall_s=total, timings=_timing_dict(timings), work=work)
         context = context.with_flags(branch=anchor,
                                      branch_margin=cfg.WRIST_BRANCH_MARGIN)
         requested = [goal.name for goal in goals
@@ -280,6 +295,8 @@ class LocalPlanner:
                         # 在同一份报告里比较.
                         plan.wall_s = time.monotonic() - started
                         plan.timings = _timing_dict(timings)
+                        plan.work = budget.work_dict()
+                        budget.end_plan()
                         return plan
                     if verified is not None:
                         plan.status = verified.status
@@ -380,13 +397,19 @@ class LocalPlanner:
         if not hasattr(self.checker, "set_configuration") or \
                 not hasattr(self.checker, "collisions"):
             return None
+        budget = self.checker.budget
         for q in samples:
             if self.checker.set_configuration(q) is not None:
                 continue
+            started = time.monotonic()
             try:
                 result = self.checker.collisions.distance_margin(0.0)
             except Exception:
+                if isinstance(budget, PlanBudget):
+                    budget.record_distance(time.monotonic() - started)
                 continue
+            if isinstance(budget, PlanBudget):
+                budget.record_distance(time.monotonic() - started)
             if result.distance is None:
                 continue
             if best is None or result.distance < best:
@@ -1055,6 +1078,8 @@ def _best_plan(best: Optional[MotionPlan], attempts: list[dict],
     best.timings = _timing_dict(timings or {})
     best.samples = budget.samples
     best.configs = budget.configs
+    best.work = budget.work_dict()
+    budget.end_plan()
     if best.status in _OK_STATUSES:
         best.status = PlanStatus.LOCAL_AVOIDANCE_FAILED
     return best

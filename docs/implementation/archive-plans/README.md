@@ -61,7 +61,8 @@ updated: 2026-11-29
 | 归档规划 | 状态 | 报告 | 剩余工作 |
 |---|---|---|---|
 | [五臂固定路径回放扩展](simulation/v1-all-arm-path-reuse-extension.md) | implemented | [五臂报告](../reports/simulation/v1-all-arm-path-reuse.md) | — |
-| [仿真模块代码优化完整方案](simulation/simulation-code-optimization-plan.md) | partially-implemented | [代码优化报告](../reports/simulation/v1-simulation-code-optimization.md) | [5.3/命名（5.2 已移出规划）](../plans/simulation/simulation-code-optimization-remaining.md) |
+| [仿真模块代码优化完整方案](simulation/simulation-code-optimization-plan.md) | partially-implemented | [代码优化报告](../reports/simulation/v1-simulation-code-optimization.md) | —（5.2 已移出规划，5.3 已实施） |
+| [仿真模块代码优化剩余工作](simulation/simulation-code-optimization-remaining.md) | implemented | [规划检查复用报告](../reports/simulation/v1-simulation-code-optimization-performance.md) | — |
 | [运动规划效率完整方案](simulation/simulation-motion-planning-performance.md) | partially-implemented | [运动规划报告](../reports/simulation/v1-motion-planning-performance.md) | [P2/P3/未覆盖段](../plans/simulation/simulation-motion-planning-performance-remaining.md) |
 | [运动规划效率剩余工作原文（全阶段缓存）](simulation/simulation-motion-planning-performance-remaining.md) | partially-implemented（全阶段缓存、计时、实机对照） | [全阶段路径复用报告](../reports/simulation/v1-all-phase-path-reuse.md) | [P2/P3](../plans/simulation/simulation-motion-planning-performance-remaining.md) |
 | [启动性能完整方案](simulation/v1-startup-performance-optimization.md) | partially-implemented | [启动性能报告](../reports/simulation/v1-startup-performance-optimization.md) | [P4/计时归因](../plans/simulation/v1-startup-performance-optimization-remaining.md) |

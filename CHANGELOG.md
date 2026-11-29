@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- 规划检查复用（2026-11-29）：`PlanBudget` 记录 IK/碰撞/净距查询计数与
+  耗时，`MotionPlan.work` 随计划摘要输出；同一规划内完全相同的构型、
+  上下文语义和检查选项复用 `ConfigurationChecker.check()` 结果，规划
+  结束立即禁用，执行期不复用规划碰撞结果。固定 A 臂 `PLACING:place`
+  实机对照：95→51 次构型碰撞查询（44 次命中），碰撞查询耗时均值
+  -47.2%，规划墙钟 5.016→4.218/4.454/4.250 s（-14.1%）；执行
+  steps/commands、最小净距和终点误差不变。全量纯测试 919 passed /
+  8 skipped；新增 `test_v1_motion_path_planning.py` 缓存/计数用例。
+  `config_digest`/`layout_digest`、`SCHEMA_VERSION`、`SCENE_CONTRACT_VERSION`、
+  路径记录版本和产品版本不变。见
+  `docs/implementation/reports/simulation/v1-simulation-code-optimization-performance.md`
+  与
+  `docs/implementation/evidence/simulation/v1_planning_check_cache_20261129.json`。
+
 - 全阶段固定路径复用（2026-11-28–29）：`PathReusePolicy` 默认接入五臂
   `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING` 五个最终
   执行阶段；阶段标识为 `<STATE>:<variant>`（如

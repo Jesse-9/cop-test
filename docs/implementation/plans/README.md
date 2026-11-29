@@ -38,7 +38,6 @@ flowchart LR
 | 主题 | 规划 | 范围 |
 |---|---|---|
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](production-flow/v1-stage-05-remaining-work.md) | WP2/WP3/WP6；WP0/WP1 已实施；WP4/WP5 异常恢复规划已移除 |
-| 仿真模块维护 | [性能](simulation/simulation-code-optimization-remaining.md) | P3 5.3 性能；模块重命名已由 H 模块迁移完成并归档 |
 | 运动规划效率 | [P2 热点与 P3 贝塞尔](simulation/simulation-motion-planning-performance-remaining.md) | 全阶段缓存、计时基线与 dual 实机对照已完成；剩余 P2 热点决策与可选 P3 |
 | 启动性能 | [P4 与剩余计时归因](simulation/v1-startup-performance-optimization-remaining.md) | 长驻 worker 复用；loadScene/layout digest 与同机 A/B；子阶段计时已具备 |
 | 数据平台 | [资源目录与知识图谱剩余工作](data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) | 阶段 5.1 语义映射与候选发布（运行记录版本钉住/Q1–Q4 已具备）、阶段 6 运维/Q5/Q6 |
@@ -47,6 +46,9 @@ flowchart LR
 
 当前无活动架构整理规划；应用边界整理、H 模块命名、场景契约收尾和场景文件/
 CLI 已实施并归档，见 [archive-plans/architecture/](../archive-plans/architecture/)。
+仿真模块维护的 P3 5.3 规划检查复用已实施并归档，见
+[归档规划](../archive-plans/simulation/simulation-code-optimization-remaining.md)和
+[实施报告](../reports/simulation/v1-simulation-code-optimization-performance.md)。
 
 ## 归档与分类规则
 
