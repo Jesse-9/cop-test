@@ -1,14 +1,17 @@
 """v1 运动层规划器候选/预算/失败测试."""
 
 import math
+from types import SimpleNamespace
 
 import pytest
 
 from flexible_factory.simulation.ur5_ik import IKResult
 from flexible_factory.simulation.motion.branch import branch_ok
 from flexible_factory.simulation.motion.collisions import QueryResult, QueryState
+from flexible_factory.simulation.motion.diagnostics import build_plan_trace
 from flexible_factory.simulation.motion.path_planning import (ConfigCheck, Goal, LocalPlanner,
-                                  MotionContext, PlanBudget,
+                                  MotionContext, MotionPlan, MotionSegment,
+                                  PlanBudget,
                                   PlanBudgetExceeded, PlanStatus,
                                   SegmentCheck)
 from flexible_factory.simulation.motion.plan_checks import ConfigurationChecker
@@ -124,17 +127,40 @@ def test_plan_records_search_verify_and_postprocess_timings():
     plan = planner.plan(start_q(), [goal()], context(),
                         start_pose=[0.0, 0.0, 0.5, 0, 0, 0, 1])
     assert plan.ok
-    assert {"search_wall_s", "verify_wall_s", "postprocess_wall_s"} == \
-        set(plan.timings)
+    assert {"search_wall_s", "verify_wall_s", "postprocess_wall_s",
+            "diagnostics_wall_s"} == set(plan.timings)
     assert plan.timings["search_wall_s"] >= 0.0
     assert plan.timings["verify_wall_s"] >= 0.0
     assert plan.timings["postprocess_wall_s"] >= 0.0
+    assert plan.timings["diagnostics_wall_s"] >= 0.0
     summed = (plan.timings["search_wall_s"]
               + plan.timings["verify_wall_s"]
-              + plan.timings["postprocess_wall_s"])
+              + plan.timings["postprocess_wall_s"]
+              + plan.timings["diagnostics_wall_s"])
     assert plan.wall_s >= summed - 1e-6
     assert plan.as_dict()["timings"] == plan.timings
     assert plan.as_dict()["work"] == plan.work
+
+
+def test_attempt_records_candidate_and_verify_attribution():
+    """P2-0: 成功候选记录搜索/后处理/复核耗时、复核次数与工作量."""
+    planner = LocalPlanner(FakeChecker(), FakeIK())
+    plan = planner.plan(start_q(), [goal()], context(),
+                        start_pose=[0.0, 0.0, 0.5, 0, 0, 0, 1])
+    row = plan.attempts[-1]
+    assert row["strategy"] == "free:direct"
+    assert row["status"] == PlanStatus.DIRECT_OK.value
+    assert row["verify_runs"] == 1
+    assert row["wall_s"] >= row["search_wall_s"] - 1e-6
+    assert row["search_wall_s"] >= 0.0
+    assert row["postprocess_wall_s"] >= 0.0
+    assert row["verify_wall_s"] >= 0.0
+    assert row["diagnostics_wall_s"] >= 0.0
+    assert set(row["work"]) == set(plan.work)
+    assert set(row["search_work"]) == set(plan.work)
+    assert set(row["postprocess_work"]) == set(plan.work)
+    assert set(row["verify_work"]) == set(plan.work)
+    assert plan.as_dict()["attempts"] == plan.attempts
 
 
 def test_plan_records_ik_work_counts():
@@ -156,6 +182,8 @@ def test_plan_budget_records_work_counters():
     budget.record_ik(seeds=3, candidates=2, wall_s=0.5)
     budget.record_collision(0.25)
     budget.record_segment()
+    budget.record_fk(0.05)
+    budget.record_link(0.02)
     budget.record_distance(0.125)
     work = budget.work_dict()
     assert work["ik_calls"] == 1
@@ -166,6 +194,10 @@ def test_plan_budget_records_work_counters():
     assert work["check_hits"] == 0
     assert work["segment_checks"] == 1
     assert work["collision_wall_s"] == 0.25
+    assert work["fk_queries"] == 1
+    assert work["fk_wall_s"] == 0.05
+    assert work["link_queries"] == 1
+    assert work["link_wall_s"] == 0.02
     assert work["distance_queries"] == 1
     assert work["distance_wall_s"] == 0.125
 
@@ -191,6 +223,55 @@ class QuietProbe:
 
     def load_pose(self):
         return [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0]
+
+
+def test_diagnostics_reuse_postprocess_clearances():
+    """P2-1: 诊断复用后处理已取得的逐点工作区距离, 不重复查询."""
+    class TraceCollisions:
+        def __init__(self):
+            self.distance_calls = 0
+            self.load_calls = 0
+
+        def distance_margin(self, _threshold):
+            self.distance_calls += 1
+            return SimpleNamespace(distance=0.05)
+
+        def load_distance_margin(self, _threshold):
+            self.load_calls += 1
+            return SimpleNamespace(distance=0.02)
+
+    class TraceProbe(QuietProbe):
+        def tcp_pose(self):
+            q = self.values
+            return [q[0], q[1], q[2], 0.0, 0.0, 0.0, 1.0]
+
+    class TraceChecker:
+        def __init__(self):
+            self.probe = TraceProbe()
+            self.collisions = TraceCollisions()
+
+        def set_configuration(self, values):
+            self.probe.set_configuration(values)
+            return None
+
+    plan = MotionPlan(
+        PlanStatus.OK,
+        waypoints=[start_q(), start_q(x=0.1), start_q(x=0.2)],
+        segments=[MotionSegment("lift", start_q(), start_q(x=0.2),
+                                waypoint_count=2)],
+        contexts=[context()] * 3)
+    checker = TraceChecker()
+    trace = build_plan_trace(
+        plan, checker, workcell_distances=[0.03, 0.04, 0.05])
+    assert checker.collisions.distance_calls == 0
+    assert [row["min_workcell_distance"]
+            for row in trace["waypoints"]] == [0.03, 0.04, 0.05]
+    assert checker.collisions.load_calls == 3
+
+    live = build_plan_trace(plan, checker)
+    assert checker.collisions.distance_calls == 3
+    assert [row["min_workcell_distance"]
+            for row in live["waypoints"]] == [0.05, 0.05, 0.05]
 
 
 def test_configuration_check_cache_reuses_identical_work_only():
@@ -339,6 +420,9 @@ def test_lock_unavailable_falls_back_to_free_same_branch():
               if attempt["strategy"].startswith("lock:")]
     assert failed and failed[0]["status"] == \
         PlanStatus.JOINT_LOCK_UNAVAILABLE.value
+    assert failed[0]["verify_runs"] == 0
+    assert failed[0]["verify_wall_s"] == 0.0
+    assert failed[0]["wall_s"] >= failed[0]["search_wall_s"] - 1e-6
     assert plan.branch_anchor == "positive"
 
 

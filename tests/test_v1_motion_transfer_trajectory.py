@@ -270,6 +270,15 @@ def test_transferring_plan_falls_back_to_fixed_height_detour():
     assert plan.transfer_variants[0]["status"] == \
         PlanStatus.GOAL_CONFIG_INVALID.value
     assert plan.transfer_variants[1]["horizontal_ok"] is True
+    direct, detour = plan.transfer_variants
+    assert direct["horizontal_wall_s"] == 0.0
+    assert direct["wall_s"] >= direct["plan_wall_s"] - 1e-6
+    assert detour["wall_s"] >= detour["plan_wall_s"] - 1e-6
+    assert detour["horizontal_wall_s"] >= 0.0
+    assert detour["plan_source"] == ""
+    assert detour["timings"] == {}
+    check = plan.metrics["horizontal_check"]
+    assert check["wall_s"] >= 0.0
 
 
 def test_transfer_detour_stays_at_height_and_is_perpendicular():

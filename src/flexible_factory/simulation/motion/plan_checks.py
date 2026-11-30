@@ -80,10 +80,15 @@ class ConfigurationChecker:
         error = self.set_configuration(q)
         if error is not None:
             return None
+        budget = self.budget if isinstance(self.budget, PlanBudget) else None
+        started = time.monotonic()
         try:
             return self.probe.tcp_pose()
         except Exception:
             return None
+        finally:
+            if budget is not None:
+                budget.record_fk(time.monotonic() - started)
 
     # ── 单构型 ──────────────────────────────────────────────
 
@@ -138,10 +143,22 @@ class ConfigurationChecker:
                 cache[cache_key] = result
             return result
 
+        budget = self.budget if isinstance(self.budget, PlanBudget) else None
         try:
-            tcp = self.probe.tcp_pose()
-            links = (self.probe.key_link_poses()
-                     if (collect_links and not screen) else [])
+            started = time.monotonic()
+            try:
+                tcp = self.probe.tcp_pose()
+            finally:
+                if budget is not None:
+                    budget.record_fk(time.monotonic() - started)
+            links = []
+            if collect_links and not screen:
+                started = time.monotonic()
+                try:
+                    links = self.probe.key_link_poses()
+                finally:
+                    if budget is not None:
+                        budget.record_link(time.monotonic() - started)
             load_pose = self.probe.load_pose() if context.carrying else None
         except Exception as exc:
             return ConfigCheck(PlanStatus.QUERY_UNKNOWN, values,

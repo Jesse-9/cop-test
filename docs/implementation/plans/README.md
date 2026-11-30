@@ -38,7 +38,7 @@ flowchart LR
 | 主题 | 规划 | 范围 |
 |---|---|---|
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](production-flow/v1-stage-05-remaining-work.md) | WP2/WP3/WP6；WP0/WP1 已实施；WP4/WP5 异常恢复规划已移除 |
-| 运动规划效率 | [P2 热点与 P3 贝塞尔](simulation/simulation-motion-planning-performance-remaining.md) | 全阶段缓存、计时基线与 dual 实机对照已完成；剩余 P2 热点决策与可选 P3 |
+| 运动规划效率 | [P2 热点与 P3 贝塞尔](simulation/simulation-motion-planning-performance-remaining.md) | P2-0 候选/复核归因与 P2-1 诊断净距复用已实施；剩余 P2-2/P2-3 触发条件、P2-4 执行/等待调查与可选 P3 |
 | 启动性能 | [P4 长驻 worker 复用（暂缓）](simulation/v1-startup-performance-optimization-remaining.md) | 长驻 worker 运行时复用；计时归因、同机 A/B 与清理复测已于 2026-11-29 实施 |
 | 数据平台 | [资源目录与知识图谱候选改进](data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) | 按明确需求触发；语义映射审查清单已提供，人工映射、联合验收、备份恢复、保留策略及 Q5/Q6 仍为候选 |
 

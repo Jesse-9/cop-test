@@ -144,8 +144,9 @@ class LocalPlanner:
         """
         started = time.monotonic()
         # P0 计时基线: 只汇总搜索/最终复核/后处理三段, 不逐 tick 记录.
+        # 诊断导出单独计时, 不并入三段, 避免 wall_s 差额无归因.
         timings = {"search_wall_s": 0.0, "verify_wall_s": 0.0,
-                   "postprocess_wall_s": 0.0}
+                   "postprocess_wall_s": 0.0, "diagnostics_wall_s": 0.0}
         if wall_s is not None or max_samples is not None:
             budget = PlanBudget(
                 wall_s=(cfg.PLAN_WALL_BUDGET_S if wall_s is None
@@ -193,6 +194,7 @@ class LocalPlanner:
                     continue
                 label = f"{policy}:{name}"
                 attempt_started = time.monotonic()
+                work_before = budget.work_dict()
                 try:
                     plan = self._attempt(
                         name, start_q, strategy_goals, context,
@@ -208,7 +210,9 @@ class LocalPlanner:
                         PlanStatus.LOCAL_AVOIDANCE_FAILED,
                         message=f"{type(exc).__name__}: {exc}",
                         samples=budget.samples, configs=budget.configs)
-                timings["search_wall_s"] += time.monotonic() - attempt_started
+                search_wall = time.monotonic() - attempt_started
+                timings["search_wall_s"] += search_wall
+                search_work = _work_delta(work_before, budget.work_dict())
                 plan.strategy = label
                 plan.branch_anchor = anchor
                 plan.lock_policy = policy
@@ -216,45 +220,60 @@ class LocalPlanner:
                 plan.wall_s = time.monotonic() - started
                 plan.samples = budget.samples
                 plan.configs = budget.configs
+
+                postprocess_wall = 0.0
+                verify_wall = 0.0
+                postprocess_work: dict = {}
+                verify_work: dict = {}
+                verify_runs = 0
+                recovered: list[dict] = []
+                verified: Optional[SegmentCheck] = None
+                compact: dict = {}
+                smoothing: dict = {}
+                clearances: list[Optional[float]] = []
                 if plan.ok:
-                    verified = None
-                    compact = {}
-                    smoothing = {}
                     try:
-                        post_started = time.monotonic()
-                        compact = compact_plan_waypoints(
-                            plan, self.checker)
-                        smoothing = smooth_plan_waypoints(
-                            plan, self.checker)
-                        self._finalize_plan_metrics(plan)
-                        timings["postprocess_wall_s"] += \
-                            time.monotonic() - post_started
-                        verify_started = time.monotonic()
-                        verified = self._verify_plan(plan)
-                        timings["verify_wall_s"] += \
-                            time.monotonic() - verify_started
+                        compact, smoothing, wall, work, clearances = \
+                            self._postprocess_timed(plan, budget, timings)
+                        postprocess_wall += wall
+                        _add_work(postprocess_work, work)
+                        verified, wall, work = self._verify_timed(
+                            plan, budget, timings)
+                        verify_runs += 1
+                        verify_wall += wall
+                        _add_work(verify_work, work)
                         if not verified.ok and smoothing.get("applied"):
                             _restore_waypoints(plan, smoothing)
                             smoothing["reverted"] = True
                             smoothing["reverted_reason"] = verified.message
-                            post_started = time.monotonic()
-                            self._finalize_plan_metrics(plan)
-                            timings["postprocess_wall_s"] += \
-                                time.monotonic() - post_started
-                            verify_started = time.monotonic()
-                            verified = self._verify_plan(plan)
-                            timings["verify_wall_s"] += \
-                                time.monotonic() - verify_started
+                            recovered.append({"stage": "smoothing",
+                                              "reason": verified.message})
+                            _, _, wall, work, clearances = \
+                                self._postprocess_timed(
+                                    plan, budget, timings,
+                                    finalize_only=True)
+                            postprocess_wall += wall
+                            _add_work(postprocess_work, work)
+                            verified, wall, work = self._verify_timed(
+                                plan, budget, timings)
+                            verify_runs += 1
+                            verify_wall += wall
+                            _add_work(verify_work, work)
                         if (not verified.ok and compact.get("removed")):
                             _restore_waypoints(plan, compact)
-                            post_started = time.monotonic()
-                            self._finalize_plan_metrics(plan)
-                            timings["postprocess_wall_s"] += \
-                                time.monotonic() - post_started
-                            verify_started = time.monotonic()
-                            verified = self._verify_plan(plan)
-                            timings["verify_wall_s"] += \
-                                time.monotonic() - verify_started
+                            recovered.append({"stage": "compaction",
+                                              "reason": verified.message})
+                            _, _, wall, work, clearances = \
+                                self._postprocess_timed(
+                                    plan, budget, timings,
+                                    finalize_only=True)
+                            postprocess_wall += wall
+                            _add_work(postprocess_work, work)
+                            verified, wall, work = self._verify_timed(
+                                plan, budget, timings)
+                            verify_runs += 1
+                            verify_wall += wall
+                            _add_work(verify_work, work)
                             compact["reverted"] = True
                             compact["reverted_reason"] = verified.message
                         compact.pop("_original_waypoints", None)
@@ -271,49 +290,58 @@ class LocalPlanner:
                         plan.status = PlanStatus.LOCAL_AVOIDANCE_FAILED
                         plan.message = (f"最终复核异常: "
                                         f"{type(exc).__name__}: {exc}")
-                    if verified is not None and verified.ok:
-                        plan.message = (
-                            f"{len(plan.segments)} 段通过粗筛与最终复核"
-                            f" (policy={policy})")
-                        plan.attempts = attempts + [{
-                            "strategy": label,
-                            "status": plan.status.value,
-                            "message": plan.message,
-                        }]
-                        if cfg.PLAN_TRACE_ENABLED:
-                            try:
-                                plan.diagnostics = \
-                                    motion_diagnostics.build_plan_trace(
-                                        plan, self.checker)
-                            except Exception as exc:
-                                plan.diagnostics = {
-                                    "enabled": True, "points": 0,
-                                    "error": f"{type(exc).__name__}: {exc}",
-                                }
-                        # wall_s 覆盖后处理、最终复核与诊断导出, 不再只是
-                        # 粗筛时间; 便于和 execution_metrics 的 sim_duration
-                        # 在同一份报告里比较.
-                        plan.wall_s = time.monotonic() - started
-                        plan.timings = _timing_dict(timings)
-                        plan.work = budget.work_dict()
-                        budget.end_plan()
-                        return plan
-                    if verified is not None:
-                        plan.status = verified.status
-                        plan.message = f"最终复核失败: {verified.message}"
-                plan.attempts = attempts + [{
-                    "strategy": label,
-                    "status": plan.status.value,
-                    "message": plan.message,
-                }]
+                if verified is not None and verified.ok:
+                    plan.message = (
+                        f"{len(plan.segments)} 段通过粗筛与最终复核"
+                        f" (policy={policy})")
+                    diagnostics_wall = 0.0
+                    if cfg.PLAN_TRACE_ENABLED:
+                        diagnostics_started = time.monotonic()
+                        try:
+                            plan.diagnostics = \
+                                motion_diagnostics.build_plan_trace(
+                                    plan, self.checker,
+                                    workcell_distances=clearances)
+                        except Exception as exc:
+                            plan.diagnostics = {
+                                "enabled": True, "points": 0,
+                                "error": f"{type(exc).__name__}: {exc}",
+                            }
+                        finally:
+                            diagnostics_wall = (
+                                time.monotonic() - diagnostics_started)
+                            timings["diagnostics_wall_s"] += diagnostics_wall
+                    plan.attempts = attempts + [_attempt_row(
+                        label, plan, attempt_started, search_wall,
+                        search_work, work_before, budget,
+                        postprocess_wall=postprocess_wall,
+                        postprocess_work=postprocess_work,
+                        verify_wall=verify_wall, verify_work=verify_work,
+                        verify_runs=verify_runs, recovered=recovered,
+                        diagnostics_wall=diagnostics_wall)]
+                    # wall_s 覆盖后处理、最终复核与诊断导出, 不再只是
+                    # 粗筛时间; 便于和 execution_metrics 的 sim_duration
+                    # 在同一份报告里比较.
+                    plan.wall_s = time.monotonic() - started
+                    plan.timings = _timing_dict(timings)
+                    plan.work = budget.work_dict()
+                    budget.end_plan()
+                    return plan
+                if plan.ok and verified is not None:
+                    plan.status = verified.status
+                    plan.message = f"最终复核失败: {verified.message}"
+                row = _attempt_row(
+                    label, plan, attempt_started, search_wall, search_work,
+                    work_before, budget,
+                    postprocess_wall=postprocess_wall,
+                    postprocess_work=postprocess_work,
+                    verify_wall=verify_wall, verify_work=verify_work,
+                    verify_runs=verify_runs, recovered=recovered)
+                plan.attempts = attempts + [row]
                 if best is None or (_FAILURE_PRIORITY.get(plan.status, 0)
                                     > _FAILURE_PRIORITY.get(best.status, 0)):
                     best = plan
-                attempts.append({
-                    "strategy": label,
-                    "status": plan.status.value,
-                    "message": plan.message,
-                })
+                attempts.append(row)
                 if exhausted or time.monotonic() - started > \
                         cfg.PLAN_WALL_BUDGET_S:
                     return _best_plan(best, attempts, started, budget,
@@ -321,6 +349,48 @@ class LocalPlanner:
             if exhausted:
                 break
         return _best_plan(best, attempts, started, budget, timings)
+
+    def _postprocess_timed(self, plan: MotionPlan, budget: PlanBudget,
+                           timings: dict, *,
+                           finalize_only: bool = False
+                           ) -> tuple[dict, dict, float, dict,
+                                      list[Optional[float]]]:
+        """压缩/平滑 + 逐段指标, 返回耗时、工作量与逐点净距.
+
+        ``finalize_only=True`` 用于复核失败恢复原始路径后只重算指标;
+        返回的 compact/smoothing 为空, 调用方保留原字典.
+        """
+        before = budget.work_dict()
+        started = time.monotonic()
+        compact: dict = {}
+        smoothing: dict = {}
+        work: dict = {}
+        clearances: list[Optional[float]] = []
+        try:
+            if not finalize_only:
+                compact = compact_plan_waypoints(plan, self.checker)
+                smoothing = smooth_plan_waypoints(plan, self.checker)
+            clearances = self._finalize_plan_metrics(plan)
+        finally:
+            elapsed = time.monotonic() - started
+            timings["postprocess_wall_s"] += elapsed
+            work = _work_delta(before, budget.work_dict())
+        return compact, smoothing, elapsed, work, clearances
+
+    def _verify_timed(self, plan: MotionPlan, budget: PlanBudget,
+                      timings: dict
+                      ) -> tuple[SegmentCheck, float, dict]:
+        """最终复核计时; 复核失败同样累加耗时, 不隐藏失败成本."""
+        before = budget.work_dict()
+        started = time.monotonic()
+        work: dict = {}
+        try:
+            result = self._verify_plan(plan)
+        finally:
+            elapsed = time.monotonic() - started
+            timings["verify_wall_s"] += elapsed
+            work = _work_delta(before, budget.work_dict())
+        return result, elapsed, work
 
     def _verify_plan(self, plan: MotionPlan) -> SegmentCheck:
         """对完整计划按 2° 采样重新执行全部检查 (粗筛不能代替复核)."""
@@ -354,10 +424,17 @@ class LocalPlanner:
             PlanStatus.OK, plan.waypoints[0], plan.waypoints[-1],
             samples=total, message="最终复核通过")
 
-    def _finalize_plan_metrics(self, plan: MotionPlan) -> None:
+    def _finalize_plan_metrics(
+            self, plan: MotionPlan) -> list[Optional[float]]:
+        """计算段指标并返回逐 waypoint 精确工作区距离.
+
+        返回值只供同一次规划的诊断导出复用; 不写入 ``plan.metrics``、报告
+        或路径库, 也不跨计划保留.
+        """
         if not cfg.MOTION_METRICS_ENABLED:
             plan.metrics = {}
-            return
+            return []
+        clearances = self._workcell_clearances(plan.waypoints)
         segments = []
         for start, end, segment in plan.segment_spans():
             samples = plan.waypoints[start:end + 1]
@@ -374,8 +451,8 @@ class LocalPlanner:
                 "verify_samples": segment.verify_samples,
                 "check_status": segment.check_status,
                 "min_distance": segment.min_distance,
-                "min_workcell_distance": self._min_workcell_distance(
-                    samples),
+                "min_workcell_distance": _min_clearance(
+                    clearances[start:end + 1]),
             })
             segments.append(segment_data)
         plan.metrics = {
@@ -384,22 +461,24 @@ class LocalPlanner:
             "branch_anchor": plan.branch_anchor,
             "lock_policy": plan.lock_policy,
         }
+        return clearances
 
-    def _min_workcell_distance(self, samples: Sequence[Sequence[float]]
-                               ) -> Optional[float]:
-        """段内每个路径点的机器人-工作区精确最小距离 (m).
+    def _workcell_clearances(self, samples: Sequence[Sequence[float]]
+                             ) -> list[Optional[float]]:
+        """逐路径点机器人-工作区精确距离 (m); 查询异常记 ``None``.
 
         与 ``check_segment`` 的阈值查询不同, 这里用 ``threshold=0`` 取精确
-        距离, 只按路径点采样 (不是每个 2° 细分), 作为可比较的净空指标.
-        查询异常返回 None, 不影响已经通过的碰撞检查.
+        距离, 只按路径点采样 (不是每个 2° 细分). 结果同时用于段指标和
+        同一计划的诊断导出, 诊断阶段不再重复查询相同构型.
         """
-        best: Optional[float] = None
         if not hasattr(self.checker, "set_configuration") or \
                 not hasattr(self.checker, "collisions"):
-            return None
+            return []
+        values: list[Optional[float]] = []
         budget = self.checker.budget
         for q in samples:
             if self.checker.set_configuration(q) is not None:
+                values.append(None)
                 continue
             started = time.monotonic()
             try:
@@ -407,14 +486,13 @@ class LocalPlanner:
             except Exception:
                 if isinstance(budget, PlanBudget):
                     budget.record_distance(time.monotonic() - started)
+                values.append(None)
                 continue
             if isinstance(budget, PlanBudget):
                 budget.record_distance(time.monotonic() - started)
-            if result.distance is None:
-                continue
-            if best is None or result.distance < best:
-                best = float(result.distance)
-        return None if best is None else round(best, 6)
+            values.append(None if result.distance is None
+                          else float(result.distance))
+        return values
 
     def _strategies(self, goals: Sequence[Goal]):
         """候选策略: 直接 → HOME 中转 → 抬高中转 → 工具 yaw 变体."""
@@ -1085,6 +1163,12 @@ def _best_plan(best: Optional[MotionPlan], attempts: list[dict],
     return best
 
 
+def _min_clearance(values: Sequence[Optional[float]]
+                   ) -> Optional[float]:
+    known = [value for value in values if value is not None]
+    return round(min(known), 6) if known else None
+
+
 def _timing_dict(timings: dict) -> dict:
     """规划耗时汇总 (P0): 只记录搜索/复核/后处理三段.
 
@@ -1095,7 +1179,68 @@ def _timing_dict(timings: dict) -> dict:
         "verify_wall_s": round(float(timings.get("verify_wall_s", 0.0)), 6),
         "postprocess_wall_s": round(
             float(timings.get("postprocess_wall_s", 0.0)), 6),
+        # 诊断导出单独列示; 不属于上面三段, 也不与它们相加.
+        "diagnostics_wall_s": round(
+            float(timings.get("diagnostics_wall_s", 0.0)), 6),
     }
+
+
+def _work_delta(before: dict, after: dict) -> dict:
+    """两次 ``PlanBudget.work_dict()`` 快照的差值.
+
+    只用于候选/复核归因; 字段集合随 ``work_dict`` 定义, 不参与任何
+    规划或安全检查.
+    """
+    delta = {}
+    for key, value in after.items():
+        previous = before.get(key, 0)
+        if isinstance(value, float):
+            delta[key] = round(float(value) - float(previous), 6)
+        else:
+            delta[key] = int(value) - int(previous)
+    return delta
+
+
+def _add_work(total: dict, delta: dict) -> None:
+    for key, value in delta.items():
+        total[key] = total.get(key, 0) + value
+
+
+def _round_work(work: dict) -> dict:
+    return {key: (round(float(value), 6) if isinstance(value, float)
+                  else int(value))
+            for key, value in work.items()}
+
+
+def _attempt_row(strategy: str, plan: MotionPlan, started: float,
+                 search_wall: float, search_work: dict,
+                 work_before: dict, budget: PlanBudget, *,
+                 postprocess_wall: float = 0.0,
+                 postprocess_work: Optional[dict] = None,
+                 verify_wall: float = 0.0,
+                 verify_work: Optional[dict] = None,
+                 verify_runs: int = 0,
+                 recovered: Optional[Sequence[dict]] = None,
+                 diagnostics_wall: float = 0.0) -> dict:
+    """一次候选尝试的归因字段; 只测量, 不参与候选选择或安全检查."""
+    row = {
+        "strategy": strategy,
+        "status": plan.status.value,
+        "message": plan.message,
+        "wall_s": round(time.monotonic() - started, 6),
+        "search_wall_s": round(search_wall, 6),
+        "postprocess_wall_s": round(postprocess_wall, 6),
+        "verify_wall_s": round(verify_wall, 6),
+        "diagnostics_wall_s": round(diagnostics_wall, 6),
+        "verify_runs": int(verify_runs),
+        "search_work": _round_work(search_work),
+        "postprocess_work": _round_work(postprocess_work or {}),
+        "verify_work": _round_work(verify_work or {}),
+        "work": _work_delta(work_before, budget.work_dict()),
+    }
+    if recovered:
+        row["recovered"] = [dict(item) for item in recovered]
+    return row
 
 
 def _restore_waypoints(plan: MotionPlan, compact: dict) -> None:

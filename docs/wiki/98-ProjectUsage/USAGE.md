@@ -650,8 +650,10 @@ planner 墙钟、按臂统计和按阶段统计（`by_phase`），`off` 时为 `
   `docs/scene_artifacts/`。删除记录即可回退在线规划。
 - 两次运行报告可离线对比：
   `python tools/compare_path_reuse_runs.py --run1 <a.json> --run2 <b.json>
-  --out <comparison.json>`，输出按阶段/按状态的命中、回退、规划墙钟、
-  命令数、执行步数和 TCP 终点误差；不连接 CoppeliaSim。
+  --out <comparison.json> [--top N]`，输出按阶段/状态/臂/变体/规划来源的
+  命中、回退、规划墙钟（搜索/后处理/复核/诊断）、命令数、执行步数、
+  IK/碰撞/净距工作计数和 TCP 终点误差，并列出最昂贵的成功/失败候选；
+  旧报告缺少新字段时按 0/空处理；不连接 CoppeliaSim。
 - 路径键必须含场景工件 ID。`run --no-load` 若当前会话没有工件 ID（例如
   未保存的 build 场景），默认 `CACHE_THEN_PLAN` 无法形成键，需显式
   `--path-reuse off` 或先 load/save 一个工件。

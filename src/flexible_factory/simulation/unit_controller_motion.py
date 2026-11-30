@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Optional
@@ -453,10 +454,13 @@ class MotionUnitController(BaseUnitController):
                     "state": self.state.name,
                     "status": plan.status.value,
                     "message": plan.message,
+                    "strategy": plan.strategy,
                     "attempts": plan.attempts,
                     "branch_anchor": plan.branch_anchor,
                     "timings": plan.timings,
                     "work": plan.work,
+                    "transfer_path": plan.transfer_path,
+                    "transfer_variants": plan.transfer_variants,
                     "plan_source": plan.plan_source or "online",
                     "replay": plan.replay,
                 })
@@ -822,15 +826,20 @@ class MotionUnitController(BaseUnitController):
         best: Optional[MotionPlan] = None
         for name, goals, info in self._transfer_goal_variants(
                 place, current_tcp):
+            variant_started = time.monotonic()
             plan = self._plan_with_reuse(
                 current_q, goals, context, variant=name,
                 start_pose=current_tcp, direct_only=True,
                 wall_s=cfg.TRANSFER_PLAN_WALL_BUDGET_S)
             plan.transfer_path = name
             check = None
+            horizontal_wall_s = 0.0
             if plan.ok:
+                check_started = time.monotonic()
                 check = horizontal_transfer_check(
                     plan.waypoints, self.checker, orientation=place[3:7])
+                horizontal_wall_s = time.monotonic() - check_started
+                check["wall_s"] = round(horizontal_wall_s, 6)
                 plan.metrics.setdefault("horizontal_check", check)
                 self._transfer_check = check
                 if check.get("query_unknown"):
@@ -853,6 +862,12 @@ class MotionUnitController(BaseUnitController):
                 "status": plan.status.value,
                 "message": plan.message,
                 "strategy": plan.strategy,
+                "plan_source": plan.plan_source,
+                "wall_s": round(time.monotonic() - variant_started, 6),
+                "plan_wall_s": round(float(plan.wall_s or 0.0), 6),
+                "horizontal_wall_s": round(horizontal_wall_s, 6),
+                "timings": dict(plan.timings or {}),
+                "work": dict(plan.work or {}),
                 "tv_total": totals.get("tv_total"),
                 "points": totals.get("points"),
                 "horizontal_ok": None if check is None else check["ok"],

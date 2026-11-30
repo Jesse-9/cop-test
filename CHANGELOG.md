@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- 运动规划 P2-0/P2-1（2026-11-30）：`MotionPlan.attempts` 记录候选搜索/
+  后处理/复核/诊断耗时、复核次数、恢复原因和分阶段 `PlanBudget` 工作
+  增量；`transfer_variants` 记录变体墙钟、水平复核耗时、规划来源与工作
+  量；`PlanBudget` 增加影子臂 FK/关键连杆查询计数与耗时，
+  `MotionPlan.timings` 单独记录 `diagnostics_wall_s`（不并入搜索/复核/
+  后处理三段）。
+  `tools/compare_path_reuse_runs.py` 增加按臂/阶段/变体/来源聚合与最昂贵
+  成功/失败候选输出（`--top`），旧报告缺字段按 0/空处理。P2-1 复用后
+  处理已取得的逐 waypoint 精确工作区距离供同一计划的诊断导出，消除
+  诊断阶段对相同构型的 `distance_margin(0.0)` 重复查询；固定 A 臂
+  `housing_direct_A` 同任务 A/B：五状态规划墙钟 48.157→42.749/42.921 s
+  （两次复用），`TRANSFERRING` 28.079→24.797/24.922 s，诊断差额
+  4.86→1.67–1.74 s，转运计划 130 点、复核检查数与执行命令不变，终点
+  误差在既有容差内。dual `full_flow`（全新路径库、`CACHE_THEN_PLAN`）
+  回归 `all_ok`、order `SUCCEEDED`、无安全锁存、`final_count=1`；
+  最小净距 0.01465 m，最大 TCP 误差 1.486 mm / 3.787 mrad；墙钟 1218 s
+  不作为性能对照。P2-2 静态候选重排与 P2-3 IK 缓存未获数据支持；
+  P2-4 执行/等待与 P3 仍为候选。
+  全量纯测试 940 passed / 9 skipped；`config_digest`/`layout_digest`、
+  场景工件、路径记录/策略版本和产品版本不变。见
+  `docs/implementation/reports/simulation/v1-motion-planning-attribution.md`
+  与
+  `docs/implementation/evidence/simulation/v1_motion_planning_attribution_20261130.json`。
+
 - 数据库仪表盘精简与语义映射审查（2026-11-30）：
   `tools/db_dashboard_template.html` 增加总览锚点导航、紧凑首屏计数、skip
   link/focus 样式、窄屏网格防溢出和表格滚动约束；知识图谱筛选留在图谱

@@ -8,8 +8,10 @@
         --out docs/implementation/runs/all_phase_reuse_comparison.json
 
 只读取 `flexible-factory run` 生成的 JSON 报告, 不连接 CoppeliaSim。
-输出按阶段/按状态/按臂的回放、回退、规划计数、规划墙钟、命令数、
-执行步数和 TCP 终点误差摘要; 完整报告仍留在 Git 忽略的 runs/ 目录.
+输出按阶段/状态/臂/变体/规划来源的回放、回退、规划计数、搜索/后处理/
+复核/诊断墙钟、命令数、执行步数、IK/碰撞/净距工作计数和 TCP 终点误差
+摘要, 并列出最昂贵的成功/失败候选 (`--top`); 完整报告仍留在 Git 忽略的
+runs/ 目录.
 """
 
 from __future__ import annotations
@@ -20,6 +22,20 @@ import math
 from collections import defaultdict
 from pathlib import Path
 from typing import Iterable
+
+_OK_STATUSES = frozenset({"OK", "DIRECT_OK", "AVOIDED"})
+# PlanBudget.work_dict() 字段; 旧报告缺少这些字段时按 0 处理.
+_WORK_FIELDS = (
+    "ik_calls", "ik_seeds", "ik_candidates", "ik_wall_s",
+    "fk_queries", "fk_wall_s", "link_queries", "link_wall_s",
+    "config_checks", "check_hits", "segment_checks", "collision_wall_s",
+    "distance_queries", "distance_wall_s",
+)
+_ATTEMPT_FIELDS = (
+    "strategy", "status", "message", "wall_s", "search_wall_s",
+    "postprocess_wall_s", "verify_wall_s", "diagnostics_wall_s",
+    "verify_runs", "recovered",
+)
 
 
 def _read(path: Path) -> dict:
@@ -55,6 +71,33 @@ def _target_error(motion: dict) -> tuple[float, float]:
             _quat_angle(tcp[3:7], goal[3:7]))
 
 
+def _work_values(work: dict) -> dict:
+    work = work or {}
+    return {key: work.get(key) or 0 for key in _WORK_FIELDS}
+
+
+def _compact_attempt(attempt: dict) -> dict:
+    row = {key: attempt.get(key) for key in _ATTEMPT_FIELDS}
+    row["work"] = _work_values(attempt.get("work"))
+    return row
+
+
+def _compact_variant(variant: dict) -> dict:
+    return {
+        "variant": variant.get("variant"),
+        "status": variant.get("status"),
+        "plan_source": variant.get("plan_source"),
+        "wall_s": variant.get("wall_s"),
+        "plan_wall_s": variant.get("plan_wall_s"),
+        "horizontal_wall_s": variant.get("horizontal_wall_s"),
+        "horizontal_ok": variant.get("horizontal_ok"),
+        "max_z": variant.get("max_z"),
+        "max_ang": variant.get("max_ang"),
+        "timings": variant.get("timings") or {},
+        "work": _work_values(variant.get("work")),
+    }
+
+
 def _motion_row(motion: dict) -> dict:
     plan = motion.get("plan") or {}
     execution = motion.get("execution") or {}
@@ -65,6 +108,9 @@ def _motion_row(motion: dict) -> dict:
     return {
         "unit": motion.get("unit"),
         "state": motion.get("state"),
+        "phase": str(replay.get("phase") or motion.get("state") or ""),
+        "variant": str(plan.get("transfer_path")
+                       or plan.get("strategy") or ""),
         "status": motion.get("status"),
         "plan_source": motion.get("plan_source"),
         "transfer_path": plan.get("transfer_path", ""),
@@ -75,6 +121,8 @@ def _motion_row(motion: dict) -> dict:
         "verify_wall_s": float(timings.get("verify_wall_s") or 0.0),
         "postprocess_wall_s": float(
             timings.get("postprocess_wall_s") or 0.0),
+        "diagnostics_wall_s": float(
+            timings.get("diagnostics_wall_s") or 0.0),
         "plan_wall_s": float(plan.get("wall_s") or 0.0),
         "commands": int(totals.get("commands") or 0),
         "steps": int(totals.get("steps") or 0),
@@ -83,34 +131,46 @@ def _motion_row(motion: dict) -> dict:
         "max_step": float(totals.get("max_step") or 0.0),
         "tcp_error_pos": pos,
         "tcp_error_ang": ang,
+        "work": _work_values(plan.get("work")),
+        "attempts": [_compact_attempt(attempt)
+                     for attempt in plan.get("attempts") or []],
+        "transfer_variants": [_compact_variant(variant)
+                              for variant in
+                              plan.get("transfer_variants") or []],
     }
 
 
-def _aggregate(rows: list[dict]) -> dict:
-    by_state: dict[str, dict] = {}
-    by_source: dict[str, int] = defaultdict(int)
+def _empty_bucket() -> dict:
+    return {
+        "motions": 0, "online": 0, "cache": 0,
+        "search_wall_s": 0.0, "verify_wall_s": 0.0,
+        "postprocess_wall_s": 0.0, "diagnostics_wall_s": 0.0,
+        "plan_wall_s": 0.0,
+        "commands": 0, "steps": 0, "sim_duration_s": 0.0,
+        "tv_total": 0.0, "max_tcp_error_pos": 0.0,
+        "max_tcp_error_ang": 0.0,
+        "attempts": 0, "failed_attempts": 0,
+        "work": {},
+    }
+
+
+def _aggregate(rows: list[dict], key: str) -> dict:
+    """按 ``key`` 聚合运动耗时与工作量; 键为空也保留为独立桶."""
+    buckets: dict[str, dict] = {}
     for row in rows:
-        by_source[str(row["plan_source"] or "")] += 1
-        state = str(row["state"] or "")
-        bucket = by_state.setdefault(state, {
-            "motions": 0, "online": 0, "cache": 0,
-            "search_wall_s": 0.0, "verify_wall_s": 0.0,
-            "postprocess_wall_s": 0.0, "plan_wall_s": 0.0,
-            "commands": 0, "steps": 0, "sim_duration_s": 0.0,
-            "tv_total": 0.0, "max_tcp_error_pos": 0.0,
-            "max_tcp_error_ang": 0.0,
-        })
+        bucket = buckets.setdefault(str(row.get(key) or ""),
+                                    _empty_bucket())
         bucket["motions"] += 1
         if row["plan_source"] == "online":
             bucket["online"] += 1
         elif row["plan_source"] == "cache":
             bucket["cache"] += 1
-        for key in ("search_wall_s", "verify_wall_s",
-                    "postprocess_wall_s", "plan_wall_s", "sim_duration_s",
-                    "tv_total"):
-            bucket[key] += float(row[key])
-        for key in ("commands", "steps"):
-            bucket[key] += int(row[key])
+        for name in ("search_wall_s", "verify_wall_s",
+                     "postprocess_wall_s", "diagnostics_wall_s",
+                     "plan_wall_s", "sim_duration_s", "tv_total"):
+            bucket[name] += float(row[name])
+        for name in ("commands", "steps"):
+            bucket[name] += int(row[name])
         pos = row["tcp_error_pos"]
         ang = row["tcp_error_ang"]
         if not math.isnan(pos):
@@ -119,19 +179,77 @@ def _aggregate(rows: list[dict]) -> dict:
         if not math.isnan(ang):
             bucket["max_tcp_error_ang"] = max(
                 bucket["max_tcp_error_ang"], ang)
-    for bucket in by_state.values():
-        for key in list(bucket):
-            if isinstance(bucket[key], float):
-                bucket[key] = round(bucket[key], 6)
-    return {"by_state": dict(sorted(by_state.items())),
-            "motion_sources": dict(sorted(by_source.items()))}
+        work = row.get("work") or {}
+        for name in _WORK_FIELDS:
+            bucket["work"][name] = (bucket["work"].get(name, 0)
+                                    + work.get(name, 0))
+        attempts = row.get("attempts") or []
+        bucket["attempts"] += len(attempts)
+        bucket["failed_attempts"] += sum(
+            1 for attempt in attempts
+            if str(attempt.get("status") or "") not in _OK_STATUSES)
+    for bucket in buckets.values():
+        for name in list(bucket):
+            if isinstance(bucket[name], float):
+                bucket[name] = round(bucket[name], 6)
+        bucket["work"] = {
+            name: (round(float(value), 6) if isinstance(value, float)
+                   else int(value))
+            for name, value in bucket["work"].items()}
+    return dict(sorted(buckets.items()))
 
 
-def _summary(report: dict) -> dict:
+def _candidates(motions: list[dict]) -> list[dict]:
+    """汇总规划尝试和转运变体, 供成功/失败候选耗时排序."""
+    rows = []
+    for motion in motions:
+        base = {name: motion.get(name)
+                for name in ("unit", "state", "phase", "variant",
+                             "plan_source")}
+        for attempt in motion.get("attempts") or []:
+            rows.append({
+                **base,
+                "kind": "attempt",
+                **{name: attempt.get(name) for name in _ATTEMPT_FIELDS},
+                "work": attempt.get("work") or {},
+            })
+        for variant in motion.get("transfer_variants") or []:
+            timings = variant.get("timings") or {}
+            rows.append({
+                **base,
+                "kind": "transfer_variant",
+                "strategy": variant.get("variant"),
+                "status": variant.get("status"),
+                "message": None,
+                "wall_s": float(variant.get("wall_s") or 0.0),
+                "search_wall_s": timings.get("search_wall_s"),
+                "postprocess_wall_s": timings.get("postprocess_wall_s"),
+                "verify_wall_s": timings.get("verify_wall_s"),
+                "verify_runs": None,
+                "recovered": None,
+                "work": variant.get("work") or {},
+            })
+    return rows
+
+
+def _top_candidates(candidates: list[dict], ok: bool,
+                    limit: int) -> list[dict]:
+    rows = [row for row in candidates
+            if (str(row.get("status") or "") in _OK_STATUSES) is ok]
+    rows.sort(key=lambda row: float(row.get("wall_s") or 0.0),
+              reverse=True)
+    return rows[:max(0, int(limit))]
+
+
+def _summary(report: dict, top: int = 10) -> dict:
     result = (report.get("results") or [{}])[0]
     acceptance = result.get("acceptance") or {}
     coordinator = result.get("coordinator") or {}
     motions = [_motion_row(row) for row in _motions(report)]
+    candidates = _candidates(motions)
+    sources: dict[str, int] = defaultdict(int)
+    for row in motions:
+        sources[str(row["plan_source"] or "")] += 1
     path_reuse = dict(report.get("path_reuse") or {})
     path_reuse.update(result.get("path_reuse") or {})
     return {
@@ -150,7 +268,18 @@ def _summary(report: dict) -> dict:
         },
         "path_reuse": path_reuse,
         "motions": motions,
-        "motion_aggregate": _aggregate(motions),
+        "motion_aggregate": {
+            "by_state": _aggregate(motions, "state"),
+            "by_unit": _aggregate(motions, "unit"),
+            "by_phase": _aggregate(motions, "phase"),
+            "by_variant": _aggregate(motions, "variant"),
+            "by_source": _aggregate(motions, "plan_source"),
+            "motion_sources": dict(sorted(sources.items())),
+            "top_success_candidates": _top_candidates(
+                candidates, True, top),
+            "top_failure_candidates": _top_candidates(
+                candidates, False, top),
+        },
     }
 
 
@@ -195,9 +324,11 @@ def main() -> int:
     parser.add_argument("--run1", required=True)
     parser.add_argument("--run2", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--top", type=int, default=10,
+                        help="输出最昂贵成功/失败候选的条数")
     args = parser.parse_args()
-    run1 = _summary(_read(Path(args.run1)))
-    run2 = _summary(_read(Path(args.run2)))
+    run1 = _summary(_read(Path(args.run1)), top=args.top)
+    run2 = _summary(_read(Path(args.run2)), top=args.top)
     payload = {
         "run1_report": str(Path(args.run1)),
         "run2_report": str(Path(args.run2)),

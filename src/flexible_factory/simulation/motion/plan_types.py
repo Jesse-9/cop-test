@@ -89,6 +89,10 @@ class PlanBudget:
         self.config_checks = 0
         self.segment_checks = 0
         self.collision_wall_s = 0.0
+        self.fk_queries = 0
+        self.fk_wall_s = 0.0
+        self.link_queries = 0
+        self.link_wall_s = 0.0
         self.distance_queries = 0
         self.distance_wall_s = 0.0
         # 同一次规划内相同构型/语义/检查选项的重复查询直接复用结果.
@@ -122,6 +126,16 @@ class PlanBudget:
     def record_segment(self) -> None:
         self.segment_checks += 1
 
+    def record_fk(self, wall_s: float) -> None:
+        """影子臂 TCP FK 读取; 与碰撞查询分开计时."""
+        self.fk_queries += 1
+        self.fk_wall_s += float(wall_s)
+
+    def record_link(self, wall_s: float) -> None:
+        """影子臂关键连杆位姿读取 (净空细分判据)."""
+        self.link_queries += 1
+        self.link_wall_s += float(wall_s)
+
     def record_distance(self, wall_s: float) -> None:
         self.distance_queries += 1
         self.distance_wall_s += float(wall_s)
@@ -138,6 +152,10 @@ class PlanBudget:
         self.config_checks = 0
         self.segment_checks = 0
         self.collision_wall_s = 0.0
+        self.fk_queries = 0
+        self.fk_wall_s = 0.0
+        self.link_queries = 0
+        self.link_wall_s = 0.0
         self.distance_queries = 0
         self.distance_wall_s = 0.0
 
@@ -157,6 +175,10 @@ class PlanBudget:
             "check_hits": self.check_hits,
             "segment_checks": self.segment_checks,
             "collision_wall_s": round(self.collision_wall_s, 6),
+            "fk_queries": self.fk_queries,
+            "fk_wall_s": round(self.fk_wall_s, 6),
+            "link_queries": self.link_queries,
+            "link_wall_s": round(self.link_wall_s, 6),
             "distance_queries": self.distance_queries,
             "distance_wall_s": round(self.distance_wall_s, 6),
         }

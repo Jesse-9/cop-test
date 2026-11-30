@@ -528,11 +528,12 @@ def mark_replay_done(plan: MotionPlan) -> None:
 
 
 def _replay_timings() -> dict:
-    """回放不执行搜索/复核/后处理; 三段均为 0, 查找耗时在 replay 中."""
+    """回放不执行搜索/复核/后处理/诊断; 查找耗时在 replay 中."""
     return {
         "search_wall_s": 0.0,
         "verify_wall_s": 0.0,
         "postprocess_wall_s": 0.0,
+        "diagnostics_wall_s": 0.0,
     }
 
 

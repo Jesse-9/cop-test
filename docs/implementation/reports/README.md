@@ -63,6 +63,7 @@ updated: 2026-11-30
 | [运动规划性能](simulation/v1-motion-planning-performance.md) | P0 计时与 P1 路径回放 |
 | [五臂路径回放扩展](simulation/v1-all-arm-path-reuse.md) | 五臂 `PLACING` 实机对照 |
 | [全阶段路径复用](simulation/v1-all-phase-path-reuse.md) | 五阶段缓存、复核后写回、默认启用；focused + dual full_flow 实机对照（15/49 回放），single 失败 attempt 保留 |
+| [运动规划归因与诊断净距复用](simulation/v1-motion-planning-attribution.md) | P2-0 候选/复核/转运变体归因；P2-1 复用后处理净距供诊断导出；focused A/B + dual full_flow 回归 |
 | [启动性能优化](simulation/v1-startup-performance-optimization.md) | P1/P2/P3 与计时 |
 | [运行录像](simulation/v1-simulation-recording.md) | 可选视频录制与接口 |
 

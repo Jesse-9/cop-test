@@ -33,8 +33,15 @@ def _nearest_goal_points(spans, index: int) -> tuple[int, int]:
     return start, end
 
 
-def build_plan_trace(plan, checker, max_points: Optional[int] = None) -> dict:
-    """生成计划级逐点诊断; 任何查询异常都降级为字段, 不抛出."""
+def build_plan_trace(plan, checker, max_points: Optional[int] = None,
+                     workcell_distances: Optional[Sequence[Optional[float]]]
+                     = None) -> dict:
+    """生成计划级逐点诊断; 任何查询异常都降级为字段, 不抛出.
+
+    ``workcell_distances`` 是同一计划后处理已取得的逐 waypoint 精确工作区
+    距离; 提供时直接复用, 不再重复调用 ``distance_margin(0.0)``. 载荷
+    距离与 TCP/载荷位姿仍按本次诊断读取.
+    """
     limit = int(cfg.PLAN_TRACE_MAX_POINTS if max_points is None
                 else max_points)
     if not cfg.PLAN_TRACE_ENABLED or not getattr(plan, "waypoints", None):
@@ -105,14 +112,21 @@ def build_plan_trace(plan, checker, max_points: Optional[int] = None) -> dict:
         except Exception as exc:
             row["errors"].append(f"fk: {type(exc).__name__}: {exc}")
         if collisions is not None:
-            try:
-                result = collisions.distance_margin(0.0)
-                if result.distance is not None:
-                    row["min_workcell_distance"] = round(
-                        float(result.distance), 6)
-            except Exception as exc:
-                row["errors"].append(
-                    f"distance: {type(exc).__name__}: {exc}")
+            stored = None
+            if workcell_distances is not None and \
+                    index < len(workcell_distances):
+                stored = workcell_distances[index]
+            if stored is not None:
+                row["min_workcell_distance"] = round(float(stored), 6)
+            else:
+                try:
+                    result = collisions.distance_margin(0.0)
+                    if result.distance is not None:
+                        row["min_workcell_distance"] = round(
+                            float(result.distance), 6)
+                except Exception as exc:
+                    row["errors"].append(
+                        f"distance: {type(exc).__name__}: {exc}")
             if carrying:
                 try:
                     result = collisions.load_distance_margin(0.0)

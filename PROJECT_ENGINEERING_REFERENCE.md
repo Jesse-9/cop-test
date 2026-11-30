@@ -503,7 +503,7 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   `tests/test_v1_knowledge_mapping.py`、运行记录
   `tests/test_v1_run_records.py` 和仪表盘 smoke
   `tests/test_v1_db_dashboard.py` 覆盖数据平台边界；2026-11-30 全量纯测试
-  935 passed / 8 skipped。见
+  940 passed / 9 skipped。见
   [目录实施报告](docs/implementation/reports/data-platform/v1-catalog-persistence.md)、
   [知识图谱报告](docs/implementation/reports/data-platform/v1-knowledge-graph-import.md)、
   [语义映射审查报告](docs/implementation/reports/data-platform/v1-knowledge-mapping-review.md)、
@@ -518,17 +518,27 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   确认 `ArmExecutor` 向非 `PLACING` 阶段控制器注入策略；
   `tests/test_v1_path_library_artifacts.py`
   校验 `docs/path_library` 的实际记录。`MotionPlan.timings` 记录搜索/复核/
-  后处理墙钟，`MotionPlan.work` 记录 IK/碰撞/净距查询计数与命中；
+  后处理墙钟，并单独记录诊断导出墙钟（不并入前三段）；`MotionPlan.work`
+  记录 IK/FK/连杆/碰撞/净距查询计数、命中与耗时，`attempts` 记录候选
+  搜索/后处理/复核/诊断耗时、复核次数、恢复原因和分阶段工作量；
+  `transfer_variants` 记录每个转运变体的墙钟、水平复核耗时和规划工作量。
   `tests/test_v1_motion_path_planning.py` 覆盖同规划重复构型复用、
-  上下文差异不复用和规划后禁用缓存。focused 仿真（需要 `FLEXIBLE_FACTORY_SIM=1` 和
+  上下文差异不复用、规划后禁用缓存、候选归因和诊断净距复用。focused 仿真（需要 `FLEXIBLE_FACTORY_SIM=1` 和
   CoppeliaSim 4.10）保留 `tests/test_v1_stage2_arm_sim.py -k path_reuse`
-  （显式限定 `PLACING` 以保持固定动作回归）。focused 与 dual `full_flow` 实机对照已完成（第二次 15/49 回放，
+  （显式限定 `PLACING` 以保持固定动作回归）和 `-k attribution`
+  （在线单任务候选/复核归因）。focused 与 dual `full_flow` 实机对照已完成（第二次 15/49 回放，
   规划墙钟 -55.3 s，总仿真时间未降；single 第二次 attempt 失败保留），
   见[全阶段路径复用报告](docs/implementation/reports/simulation/v1-all-phase-path-reuse.md)；
   P3 5.3 固定 A 臂 `PLACING` 段的规划检查复用已完成（碰撞查询 -47%、
   规划墙钟 -14.1%，采样/容差/联锁未改），见
   [规划检查复用报告](docs/implementation/reports/simulation/v1-simulation-code-optimization-performance.md)；
-  运动规划 P2/P3 仍在活动规划。
+  P2-0 候选/复核归因与 P2-1 诊断净距复用已完成（固定 A 臂五状态规划墙钟
+  48.16→42.75/42.92 s，`TRANSFERRING` 28.08→24.80/24.92 s，路径/复核/
+  执行命令未变；dual full_flow `SUCCEEDED`、无安全锁存、最小净距
+  0.01465 m），见
+  [运动规划归因报告](docs/implementation/reports/simulation/v1-motion-planning-attribution.md)；
+  P2-2 静态候选重排与 P2-3 IK 缓存未触发，P2-4 执行/等待与可选 P3
+  仍为活动规划。
 - 订单 DAG 纯逻辑/API 测试（不需要 CoppeliaSim）：
   `tests/test_v1_order_foundation.py`（契约/校验/编译/digest）、
   `tests/test_v1_order_failure_isolation.py`（NODE/GLOBAL 与收敛）、
