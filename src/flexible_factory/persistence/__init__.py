@@ -9,6 +9,7 @@
   - :mod:`importer`    ``CatalogSeed`` → staging release (单事务);
   - :mod:`repository`  已发布 release → 领域 ``ProcessCatalog``;
   - :mod:`knowledge`   Neo4j 导出 JSON → staging knowledge extraction;
+  - :mod:`knowledge_mapping`  已发布知识 → 只读语义映射审查清单;
   - :mod:`runs`        运行记录批量写入与 Q1–Q4 查询;
   - :mod:`orders`      版本化订单定义与订单运行关联;
   - :mod:`service`     初始化/导入/发布/读取的应用无关服务函数;
@@ -47,6 +48,7 @@ from .knowledge import (EXPORT_FORMAT, EXTRACTOR_ID, EXTRACTOR_VERSION,
                         knowledge_status, knowledge_verify, load_export,
                         publish_extraction, stage_knowledge_export,
                         validate_export)
+from .knowledge_mapping import build_mapping_review
 from .records import (CatalogSeed, MaterialTypeRecord, ResourceRecord,
                       SceneBindingRecord, seed_digest)
 from .repository import CatalogRepository
@@ -66,6 +68,7 @@ __all__ = [
     "EXPORT_FORMAT", "EXTRACTOR_ID", "EXTRACTOR_VERSION",
     "load_export", "validate_export", "stage_knowledge_export",
     "publish_extraction", "knowledge_status", "knowledge_verify",
+    "build_mapping_review",
     "RUN_RECORD_VERSION", "RunRecorder", "list_runs", "run_summary",
     "material_genealogy", "resource_waits", "operation_timeline",
     "OrderRepository",

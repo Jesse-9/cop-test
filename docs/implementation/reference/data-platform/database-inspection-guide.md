@@ -3,13 +3,15 @@ title: 本地数据库查看指南
 type: reference
 status: review
 created: 2026-11-06
-updated: 2026-11-06
+updated: 2026-11-30
 scope: var/catalog/catalog.db 的 CLI、仪表盘和原始 SQLite 查看方式
 related:
   - docs/wiki/98-ProjectUsage/USAGE.md
   - docs/implementation/reports/data-platform/v1-catalog-persistence.md
   - docs/implementation/reports/data-platform/v1-knowledge-graph-import.md
   - docs/implementation/reports/data-platform/v1-run-record-persistence.md
+  - docs/implementation/reports/data-platform/v1-knowledge-mapping-review.md
+  - docs/implementation/reports/data-platform/v1-db-dashboard-simplification.md
 ---
 
 # 本地数据库查看指南
@@ -26,7 +28,8 @@ related:
 | 知识图谱 | `source_document`、`extraction_run`、`knowledge_entity`、`knowledge_relation`、`entity_source`、`relation_source` | [知识图谱导入报告](../../reports/data-platform/v1-knowledge-graph-import.md) |
 | 运行记录 | `production_run`、`operation_instance`、`material_instance`、`material_genealogy`、`resource_event`、`run_event` | [运行记录报告](../../reports/data-platform/v1-run-record-persistence.md) |
 
-迁移版本由 `alembic_version` 记录；当前 head 为 `0003_run_records`。
+迁移版本由 `alembic_version` 记录；以数据库实际值为准（本仓库
+2026-11-30 为 `0007_order_run_fleet`）。
 
 ## 2. 最快方式：HTML 仪表盘
 
@@ -39,6 +42,8 @@ uv run python .\tools\db_dashboard.py `
 
 仪表盘包含：
 
+- 总览：数据库路径、Alembic revision、生成时间、离线只读状态和关键计数；
+- 页内锚点导航：总览、知识图谱、运行记录、工艺目录、来源与抽取；
 - 知识图谱（按类型分组、搜索、节点/关系表格）；
 - 工艺目录：工序依赖 DAG、点击工序详情、路线卡片、资源申请顺序、
   设备/能力、区域、物料、订单入口、场景绑定；
@@ -46,7 +51,8 @@ uv run python .\tools\db_dashboard.py `
 - 目录 release、知识来源与抽取状态。
 
 页面是只读快照；数据变化后重新执行生成命令。工艺目录为空时，先执行
-`catalog import` 和 `catalog publish`。
+`catalog import` 和 `catalog publish`。窄屏下使用页内导航和表格横向滚动；
+画布分组标题会隐藏，实体类型计数仍可在实体类型条形图和节点表中查看。
 
 ## 3. CLI 查询
 
@@ -66,6 +72,11 @@ uv run flexible-factory report timeline --run-id <run_id>
 # 知识图谱抽取
 uv run flexible-factory knowledge status
 uv run flexible-factory knowledge verify --extraction-id <extraction_id>
+
+# 阶段 5.1 只读语义映射审查清单（要求已发布抽取）
+uv run flexible-factory knowledge mapping `
+  --extraction-id <extraction_id> `
+  --out .\docs\implementation\runs\knowledge_mapping_review.json
 ```
 
 不传 `--run-id` 时 `report` 使用最近一次运行；`--db` 可覆盖数据库路径。

@@ -60,7 +60,7 @@ MCP 和自动故障恢复不在当前 v1 能力范围；安全锁存不会自动
         execution/   设备执行适配层（臂/AGV 包装，不调用 sim.step）
       artifacts/     v1 manifest、场景包仓库、迁移
       persistence/   静态目录/知识表/运行记录/版本化订单 ORM、
-                     SQLite/Alembic 迁移、导入/发布/仓储
+                     SQLite/Alembic 迁移、导入/发布/仓储、语义映射审查
       application/   生命周期、运行用例、多岛协调、目录/知识用例、
                      订单服务与 worker、自主 planner、运行记录端口与
                      不可变快照、验收只读投影

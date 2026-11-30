@@ -3,10 +3,11 @@ title: 资源目录数据库化与知识图谱实施方案
 type: plan
 status: partially-implemented
 created: 2026-11-05
-updated: 2026-11-05
+updated: 2026-11-30
 scope: flexible_factory resources, process catalog, material lineage, fmpmm.dump assessment
 related:
   - docs/implementation/reports/data-platform/v1-catalog-persistence.md
+  - docs/implementation/reports/data-platform/v1-knowledge-mapping-review.md
 ---
 
 # 资源目录数据库化与知识图谱实施方案
@@ -110,7 +111,7 @@ related:
 
 `fmpmm.dump` 是 Neo4j 数据库 dump；它已通过官方 Neo4j 工具载入、只读导出为 JSON，并导入 SQLite staging。完整命令、实际实体/关系统计、发布状态和手工复核方式见[知识图谱导入报告](../../reports/data-platform/v1-knowledge-graph-import.md)。本方案只保留导入边界：二进制 dump 不由项目自行解析；源 ID、原标签/谓词和来源摘要用于追溯；Neo4j 负责读取原始 dump 或按需查询，不成为仿真运行时依赖。
 
-仍待完成的是将 staging 中已审核的来源知识语义映射为本项目可执行 catalog 候选，详见阶段 5.1。知识抽取已发布不等于可执行 recipe 已发布；两者须分别审核和发布。
+仍待完成的是将 staging 中已审核的来源知识语义映射为本项目可执行 catalog 候选，详见阶段 5.1。知识抽取已发布不等于可执行 recipe 已发布；两者须分别审核和发布。2026-11-30 已实施只读语义映射审查清单（`knowledge mapping`），实际映射和候选发布仍需人工审核，见[实施报告](../../reports/data-platform/v1-knowledge-mapping-review.md)。
 
 ## 5. Neo4j 运行方式与定位
 
@@ -311,7 +312,11 @@ dump 识别、Neo4j 官方工具载入、只读导出、来源追溯、SQLite st
 | `Capability` + `has_capability` | `capability`、`device_capability`、工序所需 capability | 形成设备候选集合，继续经当前项目的 scene binding、资源可用性、物料位置和调度策略筛选；有 capability 不等于几何可达或安全可执行。 |
 | `installed_on` | 设备/夹具装配关系或场景 binding 的来源证据 | 区分“夹具物理安装在机器人上”和“设备与 CoppeliaSim alias 对应”；不能以安装关系代替运行时 handle 解析、alias 契约校验或设备能力验证。 |
 
-已有导入链路到 SQLite staging 的部分已经实现；融合阶段从已审核的 staging 记录开始，后续流程为：
+已有导入链路到 SQLite staging 的部分已经实现；2026-11-30 另已实现只读审查清单
+（`knowledge mapping`），把已发布抽取中的 Operation/Action/Parameter/
+Capability、AFTER 方向、INCLUDES 与 INSTALLED_ON 列成未解析项和 allowlist，
+不生成 catalog release。下表流程从“人工语义映射”开始仍需维护者逐项确认；
+融合阶段从已审核的 staging 记录开始，后续流程为：
 
 ```text
 已实现：Neo4j dump → 官方工具只读导出 JSON → SQLite knowledge staging

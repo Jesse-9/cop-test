@@ -3,7 +3,7 @@ title: v1 知识图谱导入实施报告 — Neo4j dump 导出与 staging
 type: report
 status: review
 created: 2026-11-05
-updated: 2026-11-05
+updated: 2026-11-30
 scope: 资源目录数据库化方案阶段 5 / Neo4j 导出 / 知识表
 related:
   - docs/implementation/archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md
@@ -174,6 +174,9 @@ flexible-factory knowledge publish --extraction-id <extraction_id>
   记录的联合验收未执行。
 - **阶段 6 部分覆盖**：迁移测试、来源摘要、发布门槛和工具文档已落地；
   备份/恢复演练和运行记录保留策略未实施（当前全量保留、无删除命令）。
+- **阶段 5.1 部分覆盖**：只读语义映射审查清单已由
+  `knowledge mapping` 提供，见[语义映射审查报告](v1-knowledge-mapping-review.md)；
+  人工确认映射和生成/发布 catalog 候选未实施。
 
 ## 8. 限制与风险
 

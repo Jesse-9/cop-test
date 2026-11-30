@@ -47,8 +47,8 @@ src/flexible_factory/
     execution/       base（执行契约）, arm（ArmExecutor）, agv（AgvExecutor）
   artifacts/         store（manifest/仓库/校验）, migration
   persistence/       SQLAlchemy 2.x ORM、SQLite Engine/Session、Alembic 迁移、
-                     catalog seed 导入/发布/只读仓储、知识图谱导入、运行记录、
-                     版本化订单仓储
+                     catalog seed 导入/发布/只读仓储、知识图谱导入/语义映射
+                     审查清单、运行记录、版本化订单仓储
   application/       lifecycle, coordinator, run, batch, catalog, knowledge,
                      report, orders (service/worker), order_runner, planner,
                      recording（运行录像旁路）, ports（运行记录端口 DTO）,
@@ -316,7 +316,10 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
 - 知识图谱导入只消费 `tools/neo4j_export.py` 的 JSON：原始 `fmpmm.dump`
   由官方 `neo4j-admin` 载入/迁移，项目不解析二进制 dump。`knowledge import`
   只创建 staging；未映射标签/谓词、端点缺失或 canonical ID 冲突会阻止
-  `knowledge publish`，不得绕过报告直接改状态。
+  `knowledge publish`，不得绕过报告直接改状态。`knowledge mapping` 只从
+  已发布抽取生成人工语义映射审查清单（Operation/Action/Parameter/
+  Capability、AFTER、INCLUDES、INSTALLED_ON 全部 unresolved），不生成或
+  发布 catalog release。
 - 运行记录只允许在 `RunRecorder.start` 与 `RunRecorder.finish` 两个边界写库；
   `sim.step()` 热路径不得执行同步 SQL。`finish` 只消费
   `application.run_snapshot.build_run_snapshot()` 组装的不可变 `RunSnapshot`
@@ -494,13 +497,18 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   不是功能验收结论。2026-11-29 已补充 `loadScene` 独立计时、布局/工件摘要
   和同机 `load`/`--no-load` A/B，汇总工具
   `tools/compare_startup_timings.py` 只读 JSON、不连接 CoppeliaSim。
-- 纯逻辑测试：`python -m pytest -q`（无仿真环境）。本轮新增目录持久化
-  测试 `tests/test_v1_catalog_persistence.py`、知识图谱测试
-  `tests/test_v1_knowledge_graph.py` 和运行记录测试
-  `tests/test_v1_run_records.py`；完整回归计数未在这些实施轮刷新，见
+- 纯逻辑测试：`python -m pytest -q`（无仿真环境）。目录持久化
+  `tests/test_v1_catalog_persistence.py`、知识图谱
+  `tests/test_v1_knowledge_graph.py`、语义映射审查
+  `tests/test_v1_knowledge_mapping.py`、运行记录
+  `tests/test_v1_run_records.py` 和仪表盘 smoke
+  `tests/test_v1_db_dashboard.py` 覆盖数据平台边界；2026-11-30 全量纯测试
+  935 passed / 8 skipped。见
   [目录实施报告](docs/implementation/reports/data-platform/v1-catalog-persistence.md)、
-  [知识图谱报告](docs/implementation/reports/data-platform/v1-knowledge-graph-import.md) 与
-  [运行记录报告](docs/implementation/reports/data-platform/v1-run-record-persistence.md)。
+  [知识图谱报告](docs/implementation/reports/data-platform/v1-knowledge-graph-import.md)、
+  [语义映射审查报告](docs/implementation/reports/data-platform/v1-knowledge-mapping-review.md)、
+  [运行记录报告](docs/implementation/reports/data-platform/v1-run-record-persistence.md)
+  与[仪表盘报告](docs/implementation/reports/data-platform/v1-db-dashboard-simplification.md)。
 - 运动规划计时与路径复用：离线
   `tests/test_v1_motion_path_reuse.py`、`tests/test_v1_path_reuse_options.py`
   覆盖精确键、损坏/旧版记录、起点/分支容差、三种模式、多目标回放、
@@ -569,9 +577,11 @@ v1 保留迁移时的文件族后缀，但类名已改为职责名：
   （不需要 CoppeliaSim）；`run` 默认在开始/结束批量写入，`--run-records off`
   可关闭。
 - 知识图谱验证：`flexible-factory knowledge import/status/verify/publish`
-  （不需要 CoppeliaSim）；真实 dump 的载入/导出需要 Docker Desktop 和
-  Neo4j；操作步骤见 [tools/neo4j/README.md](tools/neo4j/README.md)，实测结果以
-  [知识图谱实施报告](docs/implementation/reports/data-platform/v1-knowledge-graph-import.md)为准。
+  和只读 `knowledge mapping`（不需要 CoppeliaSim）；真实 dump 的载入/导出
+  需要 Docker Desktop 和 Neo4j；操作步骤见
+  [tools/neo4j/README.md](tools/neo4j/README.md)，实测结果以
+  [知识图谱实施报告](docs/implementation/reports/data-platform/v1-knowledge-graph-import.md)
+  与[语义映射审查报告](docs/implementation/reports/data-platform/v1-knowledge-mapping-review.md)为准。
 - 批次输入验证：`python -m pytest -q tests/test_v1_batch_profiles.py`
   （不需要 CoppeliaSim）；`--batch-profile` 实机验收结果、`detour_heavy`
   初版 `0/2/2` 的背压超时边界和证据见

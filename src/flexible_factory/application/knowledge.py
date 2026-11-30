@@ -14,11 +14,12 @@ from ..persistence.knowledge import (EXPORT_FORMAT, EXTRACTOR_ID,
                                      knowledge_verify, load_export,
                                      publish_extraction,
                                      stage_knowledge_export)
+from ..persistence.knowledge_mapping import build_mapping_review
 
 __all__ = [
     "EXPORT_FORMAT", "EXTRACTOR_ID", "EXTRACTOR_VERSION",
     "import_knowledge_export", "publish_knowledge", "knowledge_status",
-    "knowledge_verify",
+    "knowledge_verify", "mapping_review",
 ]
 
 
@@ -35,3 +36,10 @@ def import_knowledge_export(
 def publish_knowledge(database: CatalogDatabase,
                       extraction_id: str) -> dict:
     return publish_extraction(database, extraction_id)
+
+
+def mapping_review(database: CatalogDatabase,
+                   extraction_id: str = "") -> dict:
+    """阶段 5.1 只读审查清单; 不生成可执行目录或发布状态变更."""
+    return build_mapping_review(
+        database, extraction_id=extraction_id or None)

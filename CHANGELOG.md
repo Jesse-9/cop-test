@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- 数据库仪表盘精简与语义映射审查（2026-11-30）：
+  `tools/db_dashboard_template.html` 增加总览锚点导航、紧凑首屏计数、skip
+  link/focus 样式、窄屏网格防溢出和表格滚动约束；知识图谱筛选留在图谱
+  分区，运行选择移入运行记录分区。生成器 CLI、payload 字段和只读 SQLite
+  查询未改；新增页面 smoke 测试，空库/仅有 staging 目录/有数据快照均可生成。
+  同时新增 `persistence/knowledge_mapping.py` 与
+  `flexible-factory knowledge mapping [--extraction-id] [--out]`：从已发布
+  知识抽取生成阶段 5.1 人工语义映射审查清单，列出 Operation/Action/
+  Parameter/Capability、AFTER、INCLUDES、INSTALLED_ON 的未解析项、来源
+  定位和目标 allowlist；不生成 catalog release，不修改知识发布状态。真实
+  SQLite 抽取（222 实体/384 关系）生成 12/7/9/4 项未解析映射和 131/5 条
+  INCLUDES/INSTALLED_ON 边。全量纯测试 935 passed / 8 skipped；新增
+  `tests/test_v1_knowledge_mapping.py`（6 个用例）与 4 个仪表盘 smoke 用例。
+  `config_digest`/`layout_digest`、产品版本、数据库 schema 和场景工件不变；
+  未执行 CoppeliaSim 验收。见
+  `docs/implementation/reports/data-platform/v1-db-dashboard-simplification.md`
+  与
+  `docs/implementation/reports/data-platform/v1-knowledge-mapping-review.md`。
+
 - 启动计时归因（2026-11-29）：修复 `tools/measure_startup_stages.py` 在
   H5 命名迁移后失效的 `adopt_stage4_scene`/`Stage2SuctionController` 打点；
   新增 `profile.load_scene`（独立 `sim.loadScene`）、嵌套 `parent`/

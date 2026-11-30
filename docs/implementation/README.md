@@ -22,7 +22,7 @@
 | 业务阶段 5 | [设备状态、未启动工序改派与规则调度](plans/production-flow/v1-stage-05-remaining-work.md) |
 | 运动规划效率 | [P2 热点与 P3 贝塞尔](plans/simulation/simulation-motion-planning-performance-remaining.md)（全阶段缓存、计时与实机对照已实施） |
 | 启动性能 | [P4 长驻 worker 复用（暂缓）](plans/simulation/v1-startup-performance-optimization-remaining.md)（计时归因与同机 A/B 已实施） |
-| 数据平台 | [资源目录与知识图谱剩余工作](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) · [数据库仪表盘优化](plans/data-platform/db-dashboard-frontend-optimization.md) · [仪表盘 UI 蓝图](plans/data-platform/db-dashboard-ui-blueprint.md) |
+| 数据平台 | [资源目录与知识图谱候选改进](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) |
 
 已完成的规划原文统一在 [archive-plans/](archive-plans/README.md)；活动规划
 索引和归档规则见 [plans/README.md](plans/README.md)。
@@ -70,13 +70,13 @@
 
 ### 数据平台
 
-静态目录、运行记录、知识图谱导入和离线数据库查看工具。
+静态目录、运行记录、知识图谱导入/语义映射审查和离线数据库查看工具。
 
 | 类型 | 文档 |
 |---|---|
-| 活动方案 | [资源目录与知识图谱剩余工作](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) · [数据库仪表盘优化](plans/data-platform/db-dashboard-frontend-optimization.md) · [仪表盘 UI 蓝图](plans/data-platform/db-dashboard-ui-blueprint.md) |
-| 归档方案 | [资源目录数据库化与知识图谱完整方案](archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md) |
-| 报告 | [目录持久化](reports/data-platform/v1-catalog-persistence.md) · [运行记录持久化](reports/data-platform/v1-run-record-persistence.md) · [知识图谱导入](reports/data-platform/v1-knowledge-graph-import.md) |
+| 活动方案 | [资源目录与知识图谱候选改进](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) |
+| 归档方案 | [资源目录数据库化与知识图谱完整方案](archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md) · [本地数据库仪表盘精简优化](archive-plans/data-platform/db-dashboard-optimization.md) |
+| 报告 | [目录持久化](reports/data-platform/v1-catalog-persistence.md) · [运行记录持久化](reports/data-platform/v1-run-record-persistence.md) · [知识图谱导入](reports/data-platform/v1-knowledge-graph-import.md) · [语义映射审查清单](reports/data-platform/v1-knowledge-mapping-review.md) · [仪表盘精简优化](reports/data-platform/v1-db-dashboard-simplification.md) |
 | 参考 | [静态目录字段盘点](reference/data-platform/static-catalog-field-inventory.md) · [数据库查看指南](reference/data-platform/database-inspection-guide.md) · [Neo4j 图数据导出](reference/data-platform/neo4j-graph-export/README.md) |
 | 证据 | [数据平台验收证据目录](evidence/README.md) |
 

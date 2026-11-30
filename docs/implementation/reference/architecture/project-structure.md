@@ -3,7 +3,7 @@ title: 当前项目结构与模块边界
 type: reference
 status: current
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-30
 scope: H-cli、H-api、H-application、H-domain、H-simulation、H-persistence、H-artifacts、H-scenarios、H-frontend
 ---
 
@@ -104,6 +104,18 @@ H-cli / H-api / H-frontend
 - 只依赖领域数据、低层工具和数据库库；不导入 `application`、`simulation` 或 `cli`。
 - ORM 对象不越过边界；应用层收到领域数据类、DTO 或端口结果。
 - 静态目录、订单版本、运行记录、知识图谱分区独立；运行记录不在 `sim.step()` 热路径逐条写库。
+- `knowledge_mapping` 只从已发布知识生成语义映射审查清单，不生成 catalog release，也不修改知识抽取状态。
+
+### 物料、谱系与持久化的所有权
+
+| 数据 | 权威所有者 | 持久化形态 | 说明 |
+|---|---|---|---|
+| 物料类型、区域规则、UID 父子关系和合流约束 | `H-domain` 的 `MaterialRegistry` / `domain.materials` | 通过 `RunSnapshot.materials`、`genealogy` 作为运行记录写入 | 规则和状态转移必须先在领域层成立，数据库不反向决定业务状态 |
+| 仿真中的物理物料状态 | `H-simulation` 的 `MaterialManager` | 不直接写数据库；随运行快照或事件摘要记录 | 只管理 `SPAWNED` 到 `RELEASED` 等物理生命周期，以 UID 与领域谱系关联 |
+| 静态物料类型目录 | `H-persistence` 的 `MaterialTypeRecord` | 目录 seed / SQLite 表 | 这是可查询的静态参考数据，不是运行期物料账本 |
+| 谱系和运行事件 | `H-application.run_snapshot` 组装，`H-persistence` 记录 | `RunRecorder` 批量写入运行记录 | 快照是持久化边界，避免 persistence 依赖 coordinator 的可变内部对象 |
+
+因此，物料和谱系没有把全部逻辑直接塞进 persistence：数据库保存可重建、可审计的记录，`H-domain` 保持可测试的业务不变量，`H-simulation` 保持物理句柄和状态机隔离。需要查询或回放时走快照/记录端口，不从数据库对象反向驱动正在运行的协调器。
 
 ### H-application
 

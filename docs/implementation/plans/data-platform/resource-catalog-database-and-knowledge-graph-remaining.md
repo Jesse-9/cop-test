@@ -1,105 +1,122 @@
 ---
-title: 资源目录与知识图谱剩余工作 — 语义融合、发布与运维
+title: 资源目录与知识图谱候选改进
 type: plan
 status: proposed
 created: 2026-11-24
-updated: 2026-11-27
-scope: 数据平台 / 静态目录 / 知识图谱 / 未实施
+updated: 2026-11-30
+scope: 数据平台 / 静态目录 / 知识图谱 / 按需评估
 related:
   - ../../reports/data-platform/v1-catalog-persistence.md
   - ../../reports/data-platform/v1-knowledge-graph-import.md
   - ../../reports/data-platform/v1-run-record-persistence.md
+  - ../../reports/data-platform/v1-knowledge-mapping-review.md
   - ../../archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md
 ---
 
-# 资源目录与知识图谱剩余工作 — 语义融合、发布与运维
+# 资源目录与知识图谱候选改进
 
-本方案只保留资源目录/知识图谱主题的**未实施**项。静态目录 SQLite 持久化、
-运行记录 Q1–Q4、Neo4j dump 载入/导出和知识导入/发布已实施；已有报告见
-[目录持久化](../../reports/data-platform/v1-catalog-persistence.md)、
-[运行记录](../../reports/data-platform/v1-run-record-persistence.md)、
-[知识图谱导入](../../reports/data-platform/v1-knowledge-graph-import.md)。
-完整原始方案已归档到
-[资源目录与知识图谱完整方案](../../archive-plans/data-platform/resource-catalog-database-and-knowledge-graph.md)。
+本文只记录尚未实现、且需要明确需求后再评估的事项。静态目录 SQLite、
+运行记录 Q1–Q4、Neo4j dump 导入/导出、知识发布和只读语义映射审查清单已有
+实施报告；这些不重复列为工作。当前默认仿真使用代码内目录，知识图谱不参与
+运行时决策。
 
-## 当前模块边界
+## 候选事项与启动条件
 
-- `H-persistence`：Neo4j 导入、SQLite 知识/目录存储、发布记录和迁移；不负责把
-  知识解释成可执行工艺。
-- `H-domain`：`domain/process_model.py` 定义 `ProcessCatalog`、配方/工序和设备能力
-  校验；不查询 Neo4j/SQLite，也不承载仿真对象。
-- `H-application`：`application/knowledge.py`、`catalog.py` 组织导入/发布/目录用例，
-  将经审查的映射产物交给领域校验；运行时按已选发布版本装配目录。
-- `H-simulation`：`simulation/device_binding.py` 与场景/布局负责物理对象映射和仿真
-  可行性验证；不拥有知识发布和持久化事务。
+| 候选事项 | 只有在以下需求出现时启动 | 最小范围 |
+|---|---|---|
+| 知识到目录的语义映射 | 需要维护者把某个明确产品/工艺的来源知识转换为可审查目录内容 | 选一个产品或目标，人工审核映射；生成普通 catalog staging release；用现有目录校验和场景绑定验证；未知项阻止发布。只读审查清单已由 `knowledge mapping` 提供；人工确认和候选发布仍需按需求启动 |
+| 联合运行验收 | 需要确认某一目录版本与真实仿真运行记录关联正确 | 执行一次真实 `full_flow`，检查 run、工序、UID 谱系、资源事件及目录版本；留存正式证据 |
+| 备份与恢复 | 数据库需要跨机器/长期保存，且可用备份尚无明确操作流程 | 按实际 SQLite/Neo4j 部署写出并演练备份恢复；检查迁移版本和来源摘要 |
+| 运行记录保留 | 数据库增长或合规要求提出保留期限 | 先定义保留期、归档和审批规则；不默认增加自动删除或清理命令 |
+| Q5/Q6 分析查询 | 出现具体的设备利用率、调度分析或跨运行比较问题 | 先定义问题、口径和所需数据，再决定是否扩展报告查询；不为查询编号本身实现功能 |
 
-阶段 5.1 的语义映射是 application 层的离线用例及其数据契约；只有新增持久化事实
-才修改 persistence schema。运行时不引入图数据库查询依赖。
+## 实施步骤
 
-## 1. 阶段 5.1：来源知识到可执行目录的语义融合
+候选事项按需求单独启动，不按表格顺序整体实施。每次启动前先写明目标问题、
+影响范围、数据来源和回退方式；没有这些信息时保持当前实现。
 
-从已审核的 staging 记录开始，不重复 dump 识别/导入：
+### 知识到目录的语义映射
 
-```text
-已审核 staging
-  → 人工语义映射（产品结构、工艺目标、操作、工步、参数、能力、设备/夹具）
-  → 生成/更新静态 catalog staging release
-  → ProcessCatalog.validate + 场景绑定/设备/资源/工步 allowlist 校验
-  → 独立发布 catalog release
-  → 应用启动选定 release，构建 RecipeSpec/OperationTemplate
-```
+只读审查清单已实现：`knowledge mapping` 从已发布抽取生成
+Operation/Action/Parameter/Capability、AFTER、INCLUDES 和 INSTALLED_ON
+的未解析项、来源定位与目标 allowlist，不生成或发布 catalog。人工确认和
+候选发布仍按下述步骤在需求出现时启动，见
+[实施报告](../../reports/data-platform/v1-knowledge-mapping-review.md)。
 
-第一批范围限定为：产品/部件语义、工艺目标、Operation 顺序、Action 到现有
-work-step 的映射、Capability 到设备候选。参数驱动控制、动态夹具更换、在线
-工艺推荐、自动生成可执行 Python、跨运行优化不纳入首批。
+1. 选定一个具体产品或工艺目标，登记来源抽取版本、责任人和预期目录对象。
+2. 从已审核并发布的 SQLite 知识记录生成可审查映射表，保留原始实体 ID、
+   谓词和来源摘要；未确认的 action、parameter、能力或关系标为 unresolved。
+   已有命令：`flexible-factory knowledge mapping --out <json>`。
+3. 人工确认产品结构、工序顺序、work-step、executor、输入输出 port、资源
+   策略和完成校验器；运行谱系仍由 `MaterialRegistry` 负责。
+4. 生成 catalog staging release，依次执行 `ProcessCatalog` 校验、设备绑定、
+   场景 alias/布局/资源检查；任何未映射或不满足 allowlist 的内容阻止发布。
+5. 核对当前数据库选库要求：目录必须与代码内 `default_catalog()` 逐字段等价。
+   若候选新增工艺，先在 domain/执行绑定中完成对应支持并通过回归，再导入
+   等价目录；不得直接绕过影子对比运行任意候选。
+6. 知识发布与目录发布分别校验和执行；发布前或失败时保持原发布版本，成功后
+   核对预期版本。已发布的来源知识无需重复发布；用代表性订单预览确认结构，
+   需要证明物理可行性时执行下面的联合运行验收。
 
-**已有基础：**运行记录已保存 `artifact_id`、`catalog_version`、
-`scene_contract_version`、`recipe_id`/`recipe_version` 和 `route_id`；
-Q1–Q4 查询已实现；知识发布与目录发布已分离。以下步骤只保留尚未实现的
-语义映射、候选生成和运维缺口，不重复这些已有能力。
+### 联合运行验收
 
-**工作步骤：**
+1. 固定 artifact、当前已发布的 catalog release、场景和运行参数，记录预期
+   版本绑定；先通过目录等价校验，显式选择数据库目录运行。
+2. 执行一次真实 `full_flow`，不把纯逻辑或跳过仿真测试当作实机证据。
+3. 用现有 report 查询核对 run、工序快照、UID 谱系、资源等待/事件、终态和
+   `catalog_version` 等绑定字段。
+4. 将命令、环境、结果和证据摘要写入 `docs/implementation/evidence/` 与对应
+   report；失败时保留旧目录和旧证据，不修改受保护工件。
 
-1. 建立语义映射清单：源标签/谓词、目标对象、是否自动、人工责任人和缺失
-   处理；保留原始 Neo4j ID/谓词/来源摘要，不把 `elementId` 当长期业务主键。
-2. 定义产品结构与运行谱系边界：`include` 只有在确认表示设计组成/BOM 时
-   映射为产品结构；运行时物料谱系只由 `MaterialRegistry` 的已验证提交
-   产生，两者分表/分关系类型。
-3. 生成可审查的 recipe 候选 JSON：按具体 product/Goal 查 Operation、
-   `after` 顺序和 Action/Parameter；离线生成，不在仿真每步查询 Neo4j。
-4. 执行可行性映射：每个 operation 明确 executor kind、capability、输入
-   输出 ports、route/前置策略、resource policy、work-step ID 和 completion
-   verifier；未知 action/parameter 进入 unresolved 报告并阻止发布。
-5. 设备匹配与场景契约检查：capability/install 只生成候选；再用
-   `ProcessCatalog.validate()`、`device_binding`、required aliases、布局/
-   IK/碰撞和资源规则逐层筛选。
-6. 接入双重发布：把语义映射产物生成 catalog staging release；知识抽取发布
-   与可执行目录发布保持两个独立动作，任一步失败保留旧 current release，不
-   自动切换。
+### 备份与恢复
 
-**通过门槛：**映射清单可审计；catalog 候选通过结构、绑定和 allowlist
-校验；未映射项阻止发布；旧 release 在失败时保持不变。
+1. 先确定实际需要保护的 SQLite、Neo4j 导出 JSON、来源摘要和迁移版本。
+2. 编写不依赖仓库临时目录的备份/恢复步骤，在隔离位置恢复副本。
+3. 执行 schema、目录发布状态、知识来源摘要和关键计数校验；需要真实 dump
+   时重新走官方 Neo4j 载入/导出流程。
+4. 记录恢复时间、失败处理和责任人；若无法稳定复现，保留流程文档为未通过，
+   不宣称备份能力已验证。
 
-## 2. 阶段 6：运维与验证缺口
+### 运行记录保留
 
-1. **备份/恢复演练：**按实际部署位置定义 SQLite/Neo4j 备份与恢复流程并
-   演练；恢复后目录校验和来源摘要一致。
-2. **新机器复现：**在没有 `ref/fmpmm.dump` 的环境使用已有导出 JSON 复现
-   导入/发布；若需要真实 dump，重新执行官方 Neo4j 载入/导出，不能伪造。
-3. **联合验收：**执行一次真实 `full_flow` 并检查运行记录（run、工序快照、
-   UID 谱系、资源等待、证据）与目录版本一致；本轮未执行。
-4. **保留策略：**当前运行记录全量保留、无删除命令；需定义保留期、归档和
-   删除审批，不自动删除已发布运行事实。
-5. **Q5/Q6 查询：**设备利用率/调度决策（Q5）和跨运行对比（Q6）未实现；
-   `run_event` 中的 `SCHEDULE_*` 事件可作为后续扩展输入。
-6. **自动化测试：**迁移、约束、往返、发布和边界检查按原方案 §8 范围；
-   当前仍以手工验证为主，转为自动化时单独实施。
+1. 根据实际磁盘增长和审计要求确定保留期、归档范围、审批人和例外。
+2. 评估查询、证据和目录版本关联是否会被归档破坏，先设计只读归档格式。
+3. 以少量副本演练归档与恢复，再决定是否需要 CLI 命令；默认不增加自动删除。
+4. 将规则、审计记录和回退方式写入使用指南及实施报告。
 
-## 3. 不做项
+### Q5/Q6 分析查询
 
-- 不把 Neo4j 变成仿真运行时查询后端；SQLite 知识表仍是权威导入结果。
-- 不把任意 Neo4j property 字典透传给 controller；参数必须有登记 schema。
-- 不从图谱加载或调用任意代码；未知 action 只作为知识/待映射项。
-- 不自动做模糊语义推断或自动发布；未确认的映射保持人工审核。
-- 不修改或覆盖受保护的 `docs/scene_artifacts/v1/` 工件；目录版本变化需要
-  新工件时走现有派生/验证流程。
+1. 先用具体问题定义指标口径，例如设备利用率的时间区间、等待是否计入、
+   跨运行比较的版本匹配规则。
+2. 盘点现有 `run_event`、工序快照、资源事件和目录版本字段，确认是否足够。
+3. 优先增加一个只读 report 查询和 focused fixture；只有多个查询共享稳定
+   口径时才抽象公共投影。
+4. 验证空数据、部分失败运行、不同目录版本和不可比运行的提示，不把缺失
+   数据默认为零。
+
+## 通过门槛
+
+- 每个启动的候选都有明确需求、范围、输入数据和回退方案。
+- 语义映射必须通过人工审核、目录/场景校验和独立发布门槛。
+- 联合验收、备份恢复和保留策略必须有可复核的命令/证据；未执行的步骤保持
+  未验证状态。
+- Q5/Q6 只实现已定义口径的最小只读查询，不扩展为通用分析平台。
+
+## 约束
+
+- 语义映射是离线、人工审核的应用层流程；不让 Neo4j 成为仿真运行时依赖。
+- 产品 BOM 与 `MaterialRegistry` 产生的运行时 UID 谱系是不同事实，不合并存储。
+- 未知 action/parameter、设备能力或场景绑定不可自动转成可执行行为；候选
+  必须通过现有 `ProcessCatalog`、设备绑定和场景校验。
+- 知识发布与目录发布保持独立；失败时不切换当前发布版本。
+- 运行记录仍按现有批量快照边界写入，不在 `sim.step()` 热路径写库。
+
+## 不在当前范围
+
+- 通用自动语义推断、自动发布、在线工艺推荐或从图谱生成/调用代码。
+- 新增 Neo4j 运行时查询、Q5/Q6 通用分析框架或没有使用场景的仪表盘指标。
+- 未定义保留规则前增加运行记录删除能力。
+- 修改受保护的 v1 场景工件。
+
+启动时在本文件记录选定事项、具体输入、验收和回退范围，再按对应步骤实施；
+无需为每项另建规划文件。当前各项均未排期，不属于 v1 必需能力。

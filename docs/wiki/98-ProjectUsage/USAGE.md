@@ -500,6 +500,12 @@ CoppeliaSim 的 `full_flow` 验收不在静态定义数据库维护命令范围�
 [知识图谱实施报告](../../implementation/reports/data-platform/v1-knowledge-graph-import.md)
 为准。`knowledge import` 只写 staging；校验失败时不得发布。
 
+阶段 5.1 的语义映射审查清单可用 `knowledge mapping` 从已发布抽取生成；
+清单中的所有 Operation/Action/Parameter/Capability 都是 unresolved，需人工
+确认后才能转换为 catalog 候选，不会自动发布：
+
+    flexible-factory knowledge mapping --extraction-id <id> --out <json>
+
 ## 运行记录与查询（维护操作）
 
 `run` 默认在开始/结束边界批量写运行记录到同一数据库
@@ -535,6 +541,7 @@ uv run python .\tools\db_dashboard.py `
 
 仪表盘显示：
 
+- 总览（DB 路径、revision、生成时间、离线只读状态和关键计数）与页内锚点导航；
 - 知识图谱（SQLite 知识表的按类型分组视图、节点/关系表格）；
 - 实体类型与关系谓词计数；
 - 运行记录列表、Q4 工序时间线、Q3 资源等待、Q2 物料谱系；

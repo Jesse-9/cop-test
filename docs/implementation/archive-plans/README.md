@@ -3,7 +3,7 @@ title: 已完成规划归档索引
 type: index
 status: archived
 created: 2026-11-25
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # 已完成规划归档索引
@@ -72,7 +72,8 @@ updated: 2026-11-29
 
 | 归档规划 | 状态 | 报告 | 剩余工作 |
 |---|---|---|---|
-| [资源目录数据库化与知识图谱完整方案](data-platform/resource-catalog-database-and-knowledge-graph.md) | partially-implemented | [目录持久化](../reports/data-platform/v1-catalog-persistence.md)、[运行记录](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱导入](../reports/data-platform/v1-knowledge-graph-import.md) | [语义融合/运维](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) |
+| [资源目录数据库化与知识图谱完整方案](data-platform/resource-catalog-database-and-knowledge-graph.md) | partially-implemented | [目录持久化](../reports/data-platform/v1-catalog-persistence.md)、[运行记录](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱导入](../reports/data-platform/v1-knowledge-graph-import.md)、[语义映射审查清单](../reports/data-platform/v1-knowledge-mapping-review.md) | [语义融合/运维](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md)；人工映射和候选发布未实施 |
+| [本地数据库仪表盘精简优化](data-platform/db-dashboard-optimization.md) | implemented | [仪表盘精简优化](../reports/data-platform/v1-db-dashboard-simplification.md) | — |
 
 ## 归档规则
 

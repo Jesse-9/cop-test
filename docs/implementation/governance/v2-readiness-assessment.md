@@ -2,14 +2,14 @@
 title: v2 启动准备度与 v1 阶段盘点
 type: assessment
 created: 2026-11-09
-updated: 2026-11-29
+updated: 2026-11-30
 status: current
 scope: flexible-factory v1 -> v2
 ---
 
 # v2 启动准备度与 v1 阶段盘点
 
-本文是启动 v2 规划时的当前状态总表。它汇总 v1 报告和验收证据，不替代各专题报告；具体测试结果、运行条件和原始证据以链接报告为准。当前盘点基于截至 2026-11-24 已归档资料（含阶段 7/8 实现记录与阶段 5 WP0/WP1 离线基线）；启动性能部分只有计时记录，功能验收仍未执行。
+本文是启动 v2 规划时的当前状态总表。它汇总 v1 报告和验收证据，不替代各专题报告；具体测试结果、运行条件和原始证据以链接报告为准。当前盘点基于截至 2026-11-30 已归档资料（含阶段 7/8 实现记录与阶段 5 WP0/WP1 离线基线）；启动性能部分只有计时记录，功能验收仍未执行。
 
 ## 总体判断
 
@@ -37,8 +37,8 @@ v1 已形成可运行产品和订单工作台：受保护的 `L5_UFLOW` 工件�
 | 订单方案目录（工作台工艺路线包装） | 已实施，纯逻辑/API/前端 E2E 验证 | 15 个内置 OrderVariant（7 个完整路线 + 8 个工序前缀/运输变体），订单列表按机械臂/运输/差异 chips 展示并一键创建普通订单；确定性 materializer + 现有 validator/compiler，订单 `source=manual` + `note=variant:<id>`，无 DB 迁移、不自动启动。生产变体复用阶段 7/9 实机证据；前缀/运输变体标 compiler-only；车队仅展示提示，两车仅在 full_flow 绕行 + v005 dual 下同时载货 | [订单方案目录方案](../archive-plans/order-orchestration/v1-order-variant-catalog-workbench.md)、[实施报告](../reports/order-orchestration/v1-order-variant-catalog-workbench.md) |
 | 订单运行路径复用接入与全阶段扩展 | 已实施，纯逻辑/API/前端 E2E 验证 | 默认 `CACHE_THEN_PLAN`；`api serve`/`order start`/API body/场景文件可选 `off`/`PLAN_ONLY`/`CACHE_ONLY`/`CACHE_THEN_PLAN`；runner 构造 `PathReusePolicy` 传给 coordinator，summary 记录按臂/按阶段 lookup/replay/fallback/planner/write/rejected 统计。覆盖五臂五个最终执行阶段、多目标/多段和阶段复核后写回；无 DB 迁移；未执行全阶段实机对照 | [订单接入方案](../archive-plans/order-orchestration/v1-order-run-path-reuse.md)、[订单接入报告](../reports/order-orchestration/v1-order-run-path-reuse.md)、[全阶段方案（归档）](../archive-plans/simulation/simulation-motion-planning-performance-remaining.md)、[全阶段报告](../reports/simulation/v1-all-phase-path-reuse.md) |
 | 应用编排模块边界整理 | 已实施（离线验证） | 运行快照 DTO/`RunRecorderPort`、验收只读投影、application 车队策略导入收紧；`RunRecorder` 不再读取协调器私有字段；`SimulationGateway`/`bootstrap`/`use_cases` 未实施；未改 tick/控制器/工件，未执行 CoppeliaSim 验收 | [实施报告](../reports/architecture/v1-application-module-boundaries.md)、[归档方案](../archive-plans/architecture/application-module-boundaries.md) |
-| 目录/运行记录/知识图谱持久化 | 部分实现 | SQLite 目录、运行记录、Neo4j dump 导入链均有实现记录；真实 dump 的 Docker 端到端、备份恢复演练、记录保留策略及 Q5/Q6 查询仍有缺口 | [剩余工作](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md)、[目录持久化报告](../reports/data-platform/v1-catalog-persistence.md)、[运行记录报告](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱报告](../reports/data-platform/v1-knowledge-graph-import.md) |
-| 本地数据库仪表盘前端优化 | 提案，未实施 | 现有 CLI/HTML 可查看数据；仪表盘改版方案与 UI 蓝图尚未形成实施报告 | [优化方案](../plans/data-platform/db-dashboard-frontend-optimization.md)、[UI 蓝图](../plans/data-platform/db-dashboard-ui-blueprint.md) |
+| 目录/运行记录/知识图谱持久化 | 部分实现 | SQLite 目录、运行记录、Neo4j dump 导入链均有实现记录；只读语义映射审查清单已提供（不生成 catalog）；真实 dump 的 Docker 端到端、备份恢复演练、记录保留策略及 Q5/Q6 查询仍有缺口 | [剩余工作](../plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md)、[目录持久化报告](../reports/data-platform/v1-catalog-persistence.md)、[运行记录报告](../reports/data-platform/v1-run-record-persistence.md)、[知识图谱报告](../reports/data-platform/v1-knowledge-graph-import.md)、[语义映射审查报告](../reports/data-platform/v1-knowledge-mapping-review.md) |
+| 本地数据库仪表盘精简优化 | 已实施（离线工具） | 总览、页内导航、首屏计数、响应式和 smoke 测试已更新；保持只读离线单 HTML，不改变生成器 CLI/payload | [精简优化方案（归档）](../archive-plans/data-platform/db-dashboard-optimization.md)、[实施报告](../reports/data-platform/v1-db-dashboard-simplification.md) |
 | v1 启动性能优化 | 部分实施，性能已计时 | P1/P2 代码落地；正常 load 路径 `prepare_start` 25→12.1–12.2 s（alias 缓存后 8.5–9.6 s）、五台影子运行时 47.9→20.3–21.4 s；最新 `startup_total_wall` 79.97–88.61 s（旧口径 130–210 s 为重叠求和）；full_flow 功能验收通过（1 FINAL/343.85 s），清理修复复测 leftover=[]；P3 4 臂子集订单通过（B 跳过，1 FINAL，leftover=[]）；P4 与计时归因未实施 | [剩余工作](../plans/simulation/v1-startup-performance-optimization-remaining.md)、[完整方案（归档）](../archive-plans/simulation/v1-startup-performance-optimization.md)、[报告](../reports/simulation/v1-startup-performance-optimization.md) |
 | 全阶段固定路径复用 | 已实施，focused + dual full_flow 实机 | 五臂 `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING`、多目标/多段回放、阶段复核后 `commit()`、默认 `CACHE_THEN_PLAN`、按阶段统计；focused A 臂 `PLACING` 规划 4.906→0.016 s、planner_calls 0；dual full_flow 两次均 SUCCEEDED，run2 49 次查找中 15 次回放、规划墙钟 321.1→265.8 s，但仿真时间 285.7→292.2 s 未降；single 第二次 attempt 在 A 臂释放修正失败且运动段均在线；运动规划 P2/P3 未实施 | [剩余工作](../plans/simulation/simulation-motion-planning-performance-remaining.md)、[报告](../reports/simulation/v1-all-phase-path-reuse.md)、[证据](../evidence/simulation/v1_all_phase_path_reuse_20261129.json)、[完整方案（归档）](../archive-plans/simulation/simulation-motion-planning-performance.md) |
 | 五臂固定路径回放扩展 | 已实施，v005 full_flow 验收 | 五臂 `PLACING`、`run --path-reuse`、逐臂统计和 `docs/path_library` 已落地；v005 `CACHE_THEN_PLAN` full_flow `all_ok=true`，9 次查找/7 次回放/2 次回退（B 目标变化、D 起点+目标变化，均为 AGV 托盘），A/C/E `planner_calls=0`，两次 acceptance/安全锁存一致；`PLACING` 规划墙钟 41.06→12.95 s，但 full_flow 墙钟未下降；离线 773 passed / 8 skipped；其他运动段由“全阶段固定路径复用”行续作，运动规划 P2/P3 未实施 | [方案](../archive-plans/simulation/v1-all-arm-path-reuse-extension.md)、[报告](../reports/simulation/v1-all-arm-path-reuse.md) |

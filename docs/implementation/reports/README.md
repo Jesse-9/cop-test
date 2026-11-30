@@ -3,7 +3,7 @@ title: 实施报告归档索引
 type: index
 status: current
 created: 2026-11-25
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # 实施报告归档索引
@@ -73,6 +73,8 @@ updated: 2026-11-29
 | [目录持久化](data-platform/v1-catalog-persistence.md) | 静态目录 SQLite |
 | [运行记录持久化](data-platform/v1-run-record-persistence.md) | Q1–Q4 批量写入与查询 |
 | [知识图谱导入](data-platform/v1-knowledge-graph-import.md) | Neo4j dump 导入/发布 |
+| [语义映射审查清单](data-platform/v1-knowledge-mapping-review.md) | 阶段 5.1 只读审查清单；不生成 catalog |
+| [仪表盘精简优化](data-platform/v1-db-dashboard-simplification.md) | 单文件 HTML 导航、首屏、响应式与 smoke 测试 |
 
 ## 归档报告
 

@@ -559,16 +559,21 @@ def publish_extraction(database: CatalogDatabase, extraction_id: str) -> dict:
             return summary
 
 
-def _selected_run(session: Session,
-                  extraction_id: Optional[str]) -> ExtractionRun:
+def selected_extraction(session: Session, extraction_id: Optional[str],
+                        *, status: Optional[str] = None) -> ExtractionRun:
+    """按 ID 或最近一次抽取选择运行; 只读查询共用同一规则."""
     if extraction_id:
         run = session.get(ExtractionRun, extraction_id)
     else:
-        run = session.scalars(select(ExtractionRun).order_by(
+        statement = select(ExtractionRun)
+        if status is not None:
+            statement = statement.where(ExtractionRun.status == status)
+        run = session.scalars(statement.order_by(
             ExtractionRun.started_at.desc(),
             ExtractionRun.extraction_id.desc()).limit(1)).one_or_none()
     if run is None:
-        raise KnowledgeStateError("没有可用的知识抽取运行")
+        suffix = "" if status is None else f" ({status})"
+        raise KnowledgeStateError(f"没有可用的知识抽取运行{suffix}")
     return run
 
 
@@ -577,7 +582,7 @@ def knowledge_status(database: CatalogDatabase,
     with database.session() as session:
         runs = list(session.scalars(select(ExtractionRun).order_by(
             ExtractionRun.started_at, ExtractionRun.extraction_id)))
-        selected = _selected_run(session, extraction_id)
+        selected = selected_extraction(session, extraction_id)
         entity_count = int(session.scalar(select(func.count(func.distinct(
             EntitySource.entity_id))).where(
             EntitySource.extraction_id == selected.extraction_id)) or 0)
@@ -612,7 +617,7 @@ def knowledge_verify(database: CatalogDatabase,
     selected: Optional[dict] = None
     try:
         with database.session() as session:
-            run = _selected_run(session, extraction_id)
+            run = selected_extraction(session, extraction_id)
             entity_count = int(session.scalar(select(func.count(
                 func.distinct(EntitySource.entity_id))).where(
                 EntitySource.extraction_id == run.extraction_id)) or 0)

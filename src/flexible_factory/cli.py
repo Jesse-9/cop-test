@@ -26,6 +26,7 @@ from .application.knowledge import (EXTRACTOR_VERSION,
                                     import_knowledge_export,
                                     knowledge_status as kg_status,
                                     knowledge_verify as kg_verify,
+                                    mapping_review,
                                     publish_knowledge)
 from .application.report import (report_genealogy, report_run, report_runs,
                                  report_timeline, report_waits)
@@ -256,6 +257,29 @@ def cmd_knowledge_verify(ns) -> int:
     report = kg_verify(_catalog_db(ns), ns.extraction_id or None)
     _print(report)
     return 0 if report.get("ok") else 1
+
+
+def cmd_knowledge_mapping(ns) -> int:
+    report = mapping_review(_catalog_db(ns), ns.extraction_id or "")
+    if not ns.out:
+        _print(report)
+        return 0
+    out = Path(ns.out)
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+    except OSError as exc:
+        print(f"[ERROR] 无法写入审查清单 {out}: {exc}", file=sys.stderr)
+        return 2
+    _print({
+        "ok": True,
+        "out": str(out.resolve()),
+        "extraction_id": report["extraction"]["extraction_id"],
+        "review_required": report["review_required"],
+        "catalog_release_generated": report["catalog_release_generated"],
+    })
+    return 0
 
 
 def cmd_report_runs(ns) -> int:
@@ -757,6 +781,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--extraction-id", default="",
                    help="指定 extraction (默认最近一次)")
     p.set_defaults(func=cmd_knowledge_verify)
+
+    p = _knowledge_command(
+        "mapping", "生成阶段 5.1 语义映射审查清单 (只读, 不发布)")
+    p.add_argument("--extraction-id", default="",
+                   help="指定已发布 extraction (默认最近一次已发布)")
+    p.add_argument("--out", default="",
+                   help="写入 UTF-8 JSON 审查清单; 留空输出到 stdout")
+    p.set_defaults(func=cmd_knowledge_mapping)
 
     report_parser = sub.add_parser(
         "report", help="运行记录查询 (Q1–Q4, 只读)")
