@@ -97,7 +97,7 @@ H-cli / H-api / H-frontend
 
 - 只能保存业务值、规则和状态转移；不导入 SQLAlchemy、SQLite、CoppeliaSim 或 persistence。
 - `ProcessCatalog`、`OrderSpec`、`OperationGraph` 和 `OperationRuntime` 是领域状态所有者。
-- `domain/scheduling.py` 只接收快照并返回可序列化决策，不申请资源、不改运行状态。
+- `domain/scheduling.py` 只接收快照并返回可序列化决策，不申请资源、不改运行状态；设备可接单状态由快照中的 `DeviceState` 提供，`DeviceStateRegistry` 只保存来源/时间/证据，不保存 BUSY，也不访问仿真句柄。
 
 ### H-persistence
 

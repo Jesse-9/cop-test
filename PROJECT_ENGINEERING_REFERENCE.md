@@ -95,7 +95,30 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
 - `domain/scheduling.py` 只消费 `SchedulingSnapshot` 并输出可序列化
   `DispatchDecision`；不导入 simulation/application、不申请资源、不改工序
   状态。`SCHEDULER_POLICY_VERSION` 在 `spec.py`，不进入
-  `simulation/config.py` 的冻结配置摘要。
+  `simulation/config.py` 的冻结配置摘要。阶段 5 WP2 起，快照还携带
+  `DeviceState`（`AVAILABLE/FAULTED/OFFLINE`）：只有来源可信、未过期且为
+  `AVAILABLE` 的设备可接单，未知/过期/来源不明/故障/停用都写入候选拒绝
+  原因；`BUSY` 仍由 `busy_devices` 从活动 execution/资源 owner 派生，
+  `DeviceStateRegistry` 拒绝写入。启动基线由协调器以
+  `source=static_catalog` 写入“未登记故障”，不是健康遥测。
+  `DEVICE_STATE_POLICY_VERSION` 同样只在 `spec.py`。调用方注入 registry 时
+  必须自行提供需要的基线状态；缺失条目保持未知并阻止派工，不会被自动补齐。
+- 阶段 5 WP3 的未启动工序改派：`OperationRuntime.revoke_selection()` 只允许
+  `PENDING/WAITING`、无启动时间/execution ID/attempt/已登记资源的实例，
+  撤销后回到 `PENDING` 并记录旧设备、状态证据和资源 owner；`RUNNING` 工序
+  明确拒绝。协调器在 `_dispatch_ready()` 前撤销所选设备已不可接单的选择，
+  撤下 `TaskQueue` 投影（`withdraw()`，只允许 PENDING/WAITING）和未启动的
+  空载调机，再按 recipe 全集重选。固定车辆在首次筛选前已不可接单时，直接
+  用 recipe 全集选择备选，事件标记 `revoke_result=NO_PRIOR_SELECTION`；
+  固定车辆可用时仍只保留固定分工候选。`SCHEDULE_REASSIGN` 事件记录旧/新设备、
+  故障证据、撤销结果、资源 owner 和重派原因；找不到候选时保持可观察等待，
+  不自动标成功/失败、不增加 attempt、不改物料账本。改派后的运输任务和
+  下游臂-车交互按实例实际车辆（而非固定分工）解析；固定分工仍决定首次
+  选择。`REASSIGNMENT_POLICY_VERSION` 在 `spec.py`。WP3 focused
+  仿真已通过一个 AGV 工序（cart_2 故障后改派 agv_1 完成 A→D/D→E 并提交
+  transport_DE），既有 single `full_flow` 对照通过（1 FINAL、11 条决策、
+  0 次重派、无锁存）；真实故障注入和完整载荷转移仍未执行，不能把单段
+  focused 或默认 full_flow 结果当作完整实机验收。
 - `application/batch.py` 是运行边界的有限批次输入：显式 `batch` 映射或
   命名 `profile` 只改变本次运行的 `RAW_A/RAW_B/RAW_D` 数量，不改变
   scenario、固定 route variant、设备候选或物料提交；不写入场景工件、
@@ -103,10 +126,10 @@ simulation；`persistence.runs` 只在 `TYPE_CHECKING` 下引用端口 DTO，运
   以 `BatchError` 拒绝；非默认 profile 只允许用于 `full_flow`。
   `BATCH_INPUT_VERSION` 在 `spec.py`。
 - recipe-backed `OperationTask` 的生命周期字段只能经 `OperationRuntime` 窄接口
-  （`claim_instance`/`select_device`/`mark_waiting`/`mark_blocked`/
-  `mark_resumed`/`mark_started`/`commit_success`/`mark_failed` 等）更新；
-  `TaskQueue` 只服务非配方任务（空载调机/兼容路径），直接赋值会抛
-  `TaskError`。
+  （`claim_instance`/`select_device`/`revoke_selection`/`mark_waiting`/
+  `mark_blocked`/`mark_resumed`/`mark_started`/`commit_success`/
+  `mark_failed` 等）更新；`TaskQueue` 只服务非配方任务（空载调机/兼容路径），
+  直接赋值会抛 `TaskError`。
 - 自建订单 DAG（阶段 1–10）：
   - `domain/orders.py` 只保存声明式 `OrderSpec`/节点/边/投料/目标，严格拒绝
     未知字段、代码字段和运行时句柄；`canonical_json()`/`dag_digest()` 是

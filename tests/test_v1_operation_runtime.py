@@ -420,6 +420,67 @@ def test_claim_instance_requires_ready_and_is_single_use():
         runtime.claim_instance(chain[0].instance_id, 1.1)
 
 
+def test_revoke_selection_returns_not_started_instance_to_pending():
+    runtime = _runtime()
+    instance = runtime.instantiate_entry("s1a", 1)[0]
+    runtime.claim_instance(instance.instance_id, 1.0)
+    runtime.select_device(instance.instance_id, "arm_A")
+    runtime.mark_waiting(instance.instance_id, 1.1, "dock not ready")
+    assert instance.state is TaskStatus.WAITING
+
+    revoked = runtime.revoke_selection(
+        instance.instance_id, 1.2, reason="DEVICE_STATE_FAULTED",
+        device_state={"device_id": "arm_A", "state": "FAULTED"},
+        resource_owner="unit_A/task_a_conveyor_uid1",
+        evidence={"source": "test"})
+    assert revoked.state is TaskStatus.PENDING
+    assert revoked.selected_device_id == ""
+    assert revoked.dispatched is False
+    assert revoked.attempts == 0
+    assert revoked.waiting_since is None
+    assert revoked.phase.startswith("REVOKED: DEVICE_STATE_FAULTED")
+    assert revoked.instance_id in {
+        row.instance_id for row in runtime.ready()}
+    record = revoked.evidence["revocations"][0]
+    assert record["old_device_id"] == "arm_A"
+    assert record["device_state"]["state"] == "FAULTED"
+    assert record["resource_owner"] == "unit_A/task_a_conveyor_uid1"
+    assert record["source"] == "test"
+    assert record["policy_version"].startswith("v1_reassignment_")
+
+    # 重复撤销幂等, 不重复写证据.
+    runtime.revoke_selection(
+        instance.instance_id, 1.3, reason="DEVICE_STATE_FAULTED")
+    assert len(revoked.evidence["revocations"]) == 1
+
+    # 撤销后可重新选设备并启动.
+    runtime.claim_instance(instance.instance_id, 1.4)
+    runtime.select_device(instance.instance_id, "arm_A")
+    runtime.mark_started(instance.instance_id, 1.5)
+    with pytest.raises(OperationRuntimeError, match="执行已启动"):
+        runtime.revoke_selection(
+            instance.instance_id, 1.6, reason="DEVICE_STATE_FAULTED")
+
+
+def test_revoke_selection_rejects_started_or_resource_holding_instances():
+    runtime = _runtime()
+    instance = runtime.instantiate_entry("s1a", 1)[0]
+    runtime.claim_instance(instance.instance_id, 1.0)
+    runtime.select_device(instance.instance_id, "arm_A")
+    runtime.record_resources(instance.instance_id, ["line_s1a", "arm_A"])
+    with pytest.raises(OperationRuntimeError, match="已登记资源"):
+        runtime.revoke_selection(
+            instance.instance_id, 1.1, reason="DEVICE_STATE_FAULTED")
+
+    changed = runtime.instantiate_entry("s1a", 2)[0]
+    runtime.claim_instance(changed.instance_id, 2.0)
+    runtime.select_device(changed.instance_id, "arm_A")
+    changed.candidate_device_ids.append("arm_B")
+    with pytest.raises(OperationRuntimeError, match="recipe 候选已变化"):
+        runtime.revoke_selection(
+            changed.instance_id, 2.1, reason="DEVICE_STATE_FAULTED")
+
+
 def test_select_device_rejects_non_candidate_and_post_start_changes():
     runtime = _runtime()
     instance = runtime.instantiate_entry("s1a", 1)[0]

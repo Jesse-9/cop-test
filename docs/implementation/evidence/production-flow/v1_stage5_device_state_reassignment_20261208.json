@@ -1,0 +1,193 @@
+{
+  "artifact": "v1_stage5_device_state_reassignment",
+  "created": "2026-12-08",
+  "scope": "业务阶段 5 WP2/WP3：有证据来源的设备状态、未启动工序局部改派",
+  "verification": {
+    "kind": "pure_logic_focused_simulation_and_full_flow_control",
+    "coppeliasim_executed": true,
+    "focused_simulation_executed": true,
+    "full_flow_rerun": true,
+    "environment": "CoppeliaSim 4.10.0.0, dual fleet (focused) / single fleet (full_flow), v1/L5_UFLOW/v005_20261117_110924",
+    "focused_entry": "tests/test_v1_stage5_reassignment_sim.py",
+    "full_flow_entry": "tests/test_v1_stage4_scheduler_sim.py",
+    "reason": "focused 仿真验证了一个 AGV 工序及其物料提交；single full_flow 对照确认默认映射不变；D/E 臂、完整载荷转移和真实故障注入仍未执行"
+  },
+  "focused_simulation": {
+    "initial_selected_device": "cart_2",
+    "reassignment_event_count": 1,
+    "old_device_id": "cart_2",
+    "new_device_id": "agv_1",
+    "reassignment_reason": "DEVICE_STATE_FAULTED",
+    "revoke_result": "REVOKED",
+    "attempts_at_revoke": 0,
+    "transport_state": "DONE",
+    "transport_attempts": 1,
+    "transport_committed_sim_time_s": 84.65,
+    "steps": 1694,
+    "wall_s": 106.596,
+    "sim_time_s": 84.7,
+    "routes": [
+      {
+        "vehicle_id": "agv_1",
+        "loaded": false,
+        "start_dock": "A",
+        "end_dock": "D",
+        "stop_error_m": 0.0196,
+        "duration_s": 61.45
+      },
+      {
+        "vehicle_id": "agv_1",
+        "loaded": true,
+        "start_dock": "D",
+        "end_dock": "E",
+        "stop_error_m": 0.019683,
+        "material_slip_m": 0.007295,
+        "duration_s": 23.15
+      }
+    ],
+    "frozen": false,
+    "aborted": false,
+    "test_result": "1 passed in 178.31 s",
+    "not_executed": [
+      "D 臂取放",
+      "E 臂卸载",
+      "FINAL 合流",
+      "真实载荷从 cart_2 转移到 agv_1"
+    ]
+  },
+  "full_flow_control": {
+    "fleet": "single",
+    "test_result": "1 passed in 1315.81 s",
+    "drive": {
+      "steps": 6721,
+      "wall_s": 1245.111,
+      "sim_time_s": 336.05,
+      "finished": true,
+      "frozen": false,
+      "aborted": false
+    },
+    "acceptance": {
+      "ok": true,
+      "final_count": 1,
+      "final_parents": [[1, 3]],
+      "unpaired_semi_ce": 1,
+      "loaded_routes": 2,
+      "route_ok": true,
+      "scheduler_ok": true,
+      "resources_released": true,
+      "any_safety_latch": false,
+      "graph_complete": true,
+      "tasks_done": true,
+      "reassignments": 0,
+      "reassign_refusals": 0,
+      "decisions": 11
+    },
+    "policy_versions": {
+      "scheduler": "v1_scheduler_20261208",
+      "device_state": "v1_device_state_20261208",
+      "reassignment": "v1_reassignment_20261208"
+    },
+    "note": "默认设备状态全部 AVAILABLE；未触发重派，固定映射/FINAL 父子关系/互锁与既有基线一致"
+  },
+  "policy_versions": {
+    "scheduler": "v1_scheduler_20261208",
+    "device_state": "v1_device_state_20261208",
+    "reassignment": "v1_reassignment_20261208"
+  },
+  "implemented": {
+    "wp2_device_state": {
+      "states": ["AVAILABLE", "FAULTED", "OFFLINE"],
+      "busy_derived_from": ["busy_devices", "resource_owners"],
+      "trusted_sources": ["static_catalog", "fault_injection", "operator"],
+      "rejection_reasons": [
+        "DEVICE_STATE_UNKNOWN",
+        "DEVICE_STATE_EXPIRED",
+        "DEVICE_STATE_SOURCE_UNTRUSTED",
+        "DEVICE_STATE_FAULTED",
+        "DEVICE_STATE_OFFLINE",
+        "DEVICE_STATE_INVALID"
+      ],
+      "startup_baseline": "协调器以 source=static_catalog 为目录设备写入 AVAILABLE；只表示未登记故障，不是健康遥测",
+      "not_modeled": ["device_health_detail", "tool_payload", "pose_envelope"]
+    },
+    "wp3_reassignment": {
+      "allowed_instance_states": ["PENDING", "WAITING"],
+      "required_conditions": [
+        "no_started_sim_time",
+        "attempts=0",
+        "no_execution_id",
+        "no_registered_resources",
+        "recipe_candidates_unchanged",
+        "predecessors_unchanged",
+        "material_at_template_input_zone",
+        "no_controller_or_active_route_for_old_device"
+      ],
+      "effects": [
+        "clear_selected_device",
+        "reset_dispatched",
+        "return_to_PENDING",
+        "withdraw_queue_projection",
+        "withdraw_unstarted_reposition",
+        "record_revocations_evidence"
+      ],
+      "does_not": [
+        "change_material_ledger",
+        "increase_attempts",
+        "reassign_RUNNING_operations",
+        "mark_success_or_failure_without_candidate"
+      ],
+      "event": "SCHEDULE_REASSIGN",
+      "refusal_event": "SCHEDULE_REASSIGN_REFUSED",
+      "initial_fallback": {
+        "condition": "固定车辆在首次筛选前不可接单",
+        "behavior": "直接使用 recipe 全集候选，由状态筛选选择已验收备选",
+        "event_revoke_result": "NO_PRIOR_SELECTION",
+        "effects": ["no_prior_selection", "no_queue_withdrawal", "attempts_unchanged"]
+      }
+    },
+    "wp6_rule_cost": {
+      "implemented": false,
+      "reason": "缺少已登记业务目标和固定样本对照；活动规划仅保留 WP6"
+    }
+  },
+  "tests": {
+    "focused_command": "python -m pytest -q tests/test_v1_scheduling.py tests/test_v1_operation_runtime.py tests/test_v1_coordinator_scheduler.py tests/test_v1_stage5_baseline.py",
+    "focused_result": "59 passed",
+    "full_command": "python -m pytest -q",
+    "full_result": "958 passed, 10 skipped",
+    "skipped_reason": "10 个 CoppeliaSim/ZMQ 用例需要 FLEXIBLE_FACTORY_SIM=1（含本轮 focused 入口）",
+    "covered": [
+      "available_faulted_available_transition",
+      "unknown_expired_untrusted_state_rejection",
+      "busy_is_derived_not_registry_state",
+      "faulted_fixed_vehicle_recipe_fallback",
+      "revoke_requires_not_started_and_no_resources",
+      "idempotent_revoke",
+      "running_operation_not_reassigned",
+      "resource_held_reassignment_refused",
+      "no_feasible_alternative_observable_wait",
+      "normal_dual_dispatch_remains_cart_2",
+      "schedule_reassign_event_and_metrics",
+      "initial_fallback_before_first_selection",
+      "focused_transport_de_reassignment_runs_on_agv_1"
+    ]
+  },
+  "baseline_comparison": {
+    "performed": true,
+    "kind": "single full_flow control",
+    "result": "1 FINAL, parents [1,3], 11 decisions, 0 reassignments, no latch/freeze; normal fixed mapping unchanged",
+    "note": "故障改派路径由 focused 仿真覆盖，不与默认 full_flow 混用"
+  },
+  "not_executed": [
+    "D 臂取放与 E 臂卸载/FINAL 合流（focused）",
+    "真实设备故障注入/健康遥测",
+    "cart_2 托盘到 agv_1 的载荷转移与物理阻挡验证",
+    "CLI/API/场景文件故障输入接线"
+  ],
+  "references": {
+    "report": "docs/implementation/reports/production-flow/v1-stage-05-device-state-reassignment.md",
+    "plan": "docs/implementation/plans/production-flow/v1-stage-05-remaining-work.md",
+    "baseline_report": "docs/implementation/reports/production-flow/v1-stage-05-finite-recovery.md",
+    "baseline_evidence": "docs/implementation/evidence/production-flow/v1_stage5_baseline_20261124.json"
+  }
+}

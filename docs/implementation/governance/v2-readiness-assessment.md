@@ -2,20 +2,20 @@
 title: v2 启动准备度与 v1 阶段盘点
 type: assessment
 created: 2026-11-09
-updated: 2026-11-30
+updated: 2026-12-08
 status: current
 scope: flexible-factory v1 -> v2
 ---
 
 # v2 启动准备度与 v1 阶段盘点
 
-本文是启动 v2 规划时的当前状态总表。它汇总 v1 报告和验收证据，不替代各专题报告；具体测试结果、运行条件和原始证据以链接报告为准。当前盘点基于截至 2026-11-30 已归档资料（含阶段 7/8 实现记录与阶段 5 WP0/WP1 离线基线）；启动性能部分只有计时记录，功能验收仍未执行。
+本文是启动 v2 规划时的当前状态总表。它汇总 v1 报告和验收证据，不替代各专题报告；具体测试结果、运行条件和原始证据以链接报告为准。当前盘点基于截至 2026-12-08 已归档资料（含阶段 7/8 实现记录、阶段 5 WP0–WP3 离线证据）；启动性能部分只有计时记录，功能验收仍未执行。
 
 ## 总体判断
 
 v1 已形成可运行产品和订单工作台：受保护的 `L5_UFLOW` 工件支持 `full_flow`、静态工艺目录、工序 DAG、确定性能力筛选、订单 API/持久化、planner 草稿和前端；阶段 6 已在 CoppeliaSim 4.10 上完成限定矩阵的实机验收。可进入 v2 需求与基线阶段，但不应把 v1 的限定验收扩展解释为通用工厂调度或自动恢复能力。
 
-业务阶段编号与订单 DAG 实施阶段编号是两套序列：业务阶段 0–4 已实现；业务阶段 5（调度优化与设备状态）已实施 WP0/WP1（`cart_2` 不可用业务用例、冻结基线与订单级调度观测），WP2/WP3/WP6 未实施；WP4/WP5 异常恢复规划已移除，实机故障复现未执行；订单 DAG 实施阶段 1–6 已完成各自限定交付和报告，阶段 7（双车订单运行接入）已实施运行配置/派工一致性/UI，并在 `v005` 上通过 single 回归、dual 手工订单、dual planner 订单和真实 UI 双车启动；阶段 8 已让 planner 使用车队假设/固定分工/可选静态 ETA 做候选评估与 explain；阶段 9 已实施工件 manifest 驱动的 profile 能力目录、前端目录过滤、planner 直接来料 join 和跨 profile 启动拒绝。订单方案目录阶段 10 已实施：15 个内置 OrderVariant、确定性 materializer、API 和订单列表目录，不自动启动、无 DB 迁移。订单运行路径复用已接入订单 API/CLI/前端启动：默认 `CACHE_THEN_PLAN`，覆盖五臂 `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING` 五个执行阶段，在线规划在阶段复核后写回，运行 summary 记录按臂/按阶段统计；未执行全阶段实机对照。路线并行、planner UI 启动和动态派车仍未验证。两者不可用同一个“阶段 5/6”状态替代。
+业务阶段编号与订单 DAG 实施阶段编号是两套序列：业务阶段 0–4 已实现；业务阶段 5（调度优化与设备状态）已实施 WP0–WP3（`cart_2` 不可用业务用例、冻结基线、订单级调度观测、设备状态、未启动工序局部改派），其中 WP2/WP3 为纯逻辑验证，WP3 已通过 focused AGV 工序和 single `full_flow` 对照；WP6（规则代价）未实施；WP4/WP5 异常恢复规划已移除，实机故障复现未执行；订单 DAG 实施阶段 1–6 已完成各自限定交付和报告，阶段 7（双车订单运行接入）已实施运行配置/派工一致性/UI，并在 `v005` 上通过 single 回归、dual 手工订单、dual planner 订单和真实 UI 双车启动；阶段 8 已让 planner 使用车队假设/固定分工/可选静态 ETA 做候选评估与 explain；阶段 9 已实施工件 manifest 驱动的 profile 能力目录、前端目录过滤、planner 直接来料 join 和跨 profile 启动拒绝。订单方案目录阶段 10 已实施：15 个内置 OrderVariant、确定性 materializer、API 和订单列表目录，不自动启动、无 DB 迁移。订单运行路径复用已接入订单 API/CLI/前端启动：默认 `CACHE_THEN_PLAN`，覆盖五臂 `APPROACHING`/`LIFTING`/`TRANSFERRING`/`PLACING`/`RETREATING` 五个执行阶段，在线规划在阶段复核后写回，运行 summary 记录按臂/按阶段统计；未执行全阶段实机对照。路线并行、planner UI 启动和动态派车仍未验证。两者不可用同一个“阶段 5/6”状态替代。
 
 ## 阶段盘点
 
@@ -26,7 +26,7 @@ v1 已形成可运行产品和订单工作台：受保护的 `L5_UFLOW` 工件�
 | 业务阶段 2：设备执行适配 | 已实现并 focused 验收 | 设备静态绑定、Arm/AGV executor 适配；不代表所有设备和运动故障都已验证 | [阶段 2 报告](../reports/production-flow/v1-stage-02-device-executor.md) |
 | 业务阶段 3：工序 DAG | 已实现并 `full_flow` 验收 | 默认配方实例化、依赖/ready 集合、提交后解锁；尚无任意循环、返工或通用恢复 | [阶段 3 报告](../reports/production-flow/v1-stage-03-operation-dag.md) |
 | 业务阶段 4：能力匹配调度 | 已实现并 `full_flow` 验收 | 确定性筛选、拒绝原因、设备选择和资源记录；默认 recipe 仍为固定路线/单设备候选 | [阶段 4 报告](../reports/production-flow/v1-stage-04-capability-scheduling.md) |
-| 业务阶段 5：调度优化与设备状态 | 部分实施（WP0/WP1），纯逻辑验证 | 已选定 `cart_2` 不可用时改派未启动 `transport_DE` 至 `agv_1` 的业务用例；冻结 `v005` 基线与 300 s 交期口径，订单级指标可从事件重算（9 任务、等待 177.75 s、WIP 峰值 1、8 次派工、1 FINAL/293.7 s）；WP2/WP3/WP6（设备状态、未启动工序改派、规则代价）未实施；WP4/WP5 异常恢复规划已移除；未实机故障复现，`bound=False` 只是静态代理 | [阶段 5 剩余工作](../plans/production-flow/v1-stage-05-remaining-work.md)、[完整方案（归档）](../archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md)、[阶段 5 报告](../reports/production-flow/v1-stage-05-finite-recovery.md)、[业务规划](../../wiki/06-工业案例/柔性车间/当前规划/06-23-混线生产阶段5调度优化与设备状态.md) |
+| 业务阶段 5：调度优化与设备状态 | WP0–WP3 已实施（WP2/WP3 纯逻辑 + WP3 focused AGV 工序 + single full_flow 对照），WP6 未实施 | 已选定 `cart_2` 不可用时改派未启动 `transport_DE` 至 `agv_1` 的业务用例；冻结 `v005` 基线与 300 s 交期口径，订单级指标可从事件重算（9 任务、等待 177.75 s、WIP 峰值 1、8 次派工、1 FINAL/293.7 s）。2026-12-08 完成 WP2/WP3：设备状态（AVAILABLE/FAULTED/OFFLINE、来源/时间/过期/证据）和未启动工序撤销/重选（`SCHEDULE_REASSIGN`、资源/物料/启动条件校验、RUNNING 拒绝）；正常固定映射未变，全量纯测试 958 passed / 10 skipped；WP3 focused 仿真通过一个 AGV 工序（cart_2 故障后撤销并改派 agv_1，agv_1 完成 A→D/D→E，transport_DE DONE，无冻结/中止）；既有 single `full_flow` 对照通过（1 FINAL、父 UID `[1,3]`、11 条决策、0 次重派、无安全锁存）。真实故障注入和完整载荷转移未执行；WP6 规则代价未实施；WP4/WP5 异常恢复规划已移除 | [阶段 5 剩余工作](../plans/production-flow/v1-stage-05-remaining-work.md)、[完整方案（归档）](../archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md)、[阶段 5 基线报告](../reports/production-flow/v1-stage-05-finite-recovery.md)、[设备状态与改派报告](../reports/production-flow/v1-stage-05-device-state-reassignment.md)、[纯逻辑证据](../evidence/production-flow/v1_stage5_device_state_reassignment_20261208.json)、[业务规划](../../wiki/06-工业案例/柔性车间/当前规划/06-23-混线生产阶段5调度优化与设备状态.md) |
 | 订单 DAG 阶段 1–3 | 已实现，逻辑/API/记录型执行验证 | 契约、校验与编译、失败隔离、版本化订单、worker/API 和 coordinator 执行 | [阶段 1–3 报告](../reports/order-orchestration/v1-order-dag-phase-01-03.md) |
 | 订单 DAG 阶段 4：planner | 已实现，逻辑/API 验证 | 有界确定性 planner 生成并保存草稿；不自行启动仿真或选择未登记的工艺/设备 | [阶段 4 报告](../reports/order-orchestration/v1-order-dag-phase-04-auto-planner.md) |
 | 订单 DAG 阶段 5：前端 | 已实现并集成验证 | 订单编辑、planner、运行查看；独立本机 API 消费端 | [阶段 5 报告](../reports/order-orchestration/v1-order-dag-phase-05-frontend.md) |
@@ -50,7 +50,7 @@ v1 已形成可运行产品和订单工作台：受保护的 `L5_UFLOW` 工件�
 | AGV 停靠与放置运动余量窄 | 阶段 2–4 报告记录停靠误差约 0.0195–0.0199 m，阈值 0.02 m；阶段 4 WP6 的 focused 复核未执行。运行时曾由既有 planner 选择水平绕行并完成，这不等同于稳定性证明 | 将物理基线复核设为涉及路线/布局/设备改派变更的前置门槛；不得靠放宽安全阈值消除失败 |
 | 运动故障的局部隔离未获准入 | 阶段 6 只准入 `NODE_PRECHECK_REJECTED`；真实 Arm/AGV 运动类失败、真实 ZMQ 断连/step 故障仍按 GLOBAL 处理 | 保持失败关闭和人工现场确认；按单一故障类型、单一执行器做 focused 验收后再扩大分类 |
 | 安全锁存后没有自动恢复 | 实机安全锁存验收进入 `ABORTED`，资源释放但锁存保留；`stop_confirmed=false` 需要操作员确认 | 先定义现场状态核验、物料/执行所有权及人工责任边界，再考虑有限恢复；不把 `mark_resumed()` 当通用复位 |
-| 调度数据不足以支持优化/改派 | 当前默认 recipe 只有固定路线/单一候选；设备健康、工具载荷、姿态包络没有权威数据源，未登记替代设备不参与生产派工 | 先选单一业务目标和可重算指标，再补权威状态源及已验证候选；避免用静态能力声明代替物理可行性 |
+| 调度数据不足以支持优化/改派 | 默认 recipe 仍只有固定路线/单一候选；WP2/WP3 已提供有限设备状态和未启动工序撤销/重选，但状态源只有启动基线/固定注入/操作员确认，没有实时健康遥测；工具载荷、姿态包络仍未建模；未登记替代设备不参与生产派工 | 先选单一业务目标和可重算指标，再补权威状态源及已验证候选；涉及改派的物理载荷/托盘一致性、focused IK/碰撞和实机对照仍须单独验收；避免用静态能力声明代替物理可行性 |
 | 验收与运行运维有范围缺口 | 阶段 6 使用受保护单场景；多订单并行、跨场景、MES/ERP、任意 DAG 和真实连接故障均未验收；Neo4j dump 真实 Docker 端到端及数据库备份/保留策略有缺口 | v2 需求中明确哪些是产品目标、哪些保持排除；只为选定交付补充相应运行和恢复演练 |
 
 ## 建议的 v2 进入顺序

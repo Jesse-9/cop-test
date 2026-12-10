@@ -104,7 +104,7 @@ def test_full_flow_uses_scheduler_decisions_and_matches_baseline():
         assert all(row["policy_version"] == SCHEDULER_POLICY_VERSION
                    for row in decisions)
         assert all(row["not_modeled"] == [
-            "device_health", "tool_payload", "pose_envelope"]
+            "device_health_detail", "tool_payload", "pose_envelope"]
             for row in decisions)
         assert all(row["execution_id"] for row in decisions)
         assert all(

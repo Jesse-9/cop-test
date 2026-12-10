@@ -192,7 +192,8 @@ FLEXIBLE_FACTORY_SIM=1 python -m pytest -q tests/test_v1_stage4_scheduler_sim.py
   合流释放缓冲后才被选择并启动。该行为解释了阶段 3 中该任务的长时间
   `TASK_WAIT`，但不改变任务数量、最终配对或路线结果。
 - 每条 decision 均带 `not_modeled=[device_health, tool_payload,
-  pose_envelope]`，未把未建模维度当作通过。
+  pose_envelope]`，未把未建模维度当作通过。（2026-12-08 阶段 5 WP2 起，
+  可接单状态已建模，第一项改为 `device_health_detail`；本报告保留当时字段。）
 
 路线指标（判据：到站 ≤0.02 m、航向 ≤0.08 rad、滑移 ≤0.02 m）：
 

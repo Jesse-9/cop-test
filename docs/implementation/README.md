@@ -19,7 +19,7 @@
 
 | 主题 | 活动规划 |
 |---|---|
-| 业务阶段 5 | [设备状态、未启动工序改派与规则调度](plans/production-flow/v1-stage-05-remaining-work.md) |
+| 业务阶段 5 | [规则调度代价（WP6）](plans/production-flow/v1-stage-05-remaining-work.md)（WP0–WP3 已实施，WP4/WP5 已移除） |
 | 运动规划效率 | [P2 热点与 P3 贝塞尔](plans/simulation/simulation-motion-planning-performance-remaining.md)（全阶段缓存、计时与实机对照、P2-0 归因与 P2-1 诊断净距复用已实施） |
 | 启动性能 | [P4 长驻 worker 复用（暂缓）](plans/simulation/v1-startup-performance-optimization-remaining.md)（计时归因与同机 A/B 已实施） |
 | 数据平台 | [资源目录与知识图谱候选改进](plans/data-platform/resource-catalog-database-and-knowledge-graph-remaining.md) |
@@ -47,15 +47,15 @@
 
 ### 生产流程
 
-业务阶段 0–4、设备执行、工序图、能力调度和有限批次示范。业务阶段 5 已实施 WP0（`cart_2` 不可用业务用例与冻结基线）和 WP1（订单级调度观测），WP2/WP3/WP6（设备状态、改派、规则代价）未实施；WP4/WP5 异常恢复规划已移除，见[阶段 5 剩余工作](plans/production-flow/v1-stage-05-remaining-work.md) · [阶段 5 实施报告](reports/production-flow/v1-stage-05-finite-recovery.md) · [业务规划](../wiki/06-工业案例/柔性车间/当前规划/06-23-混线生产阶段5调度优化与设备状态.md)。
+业务阶段 0–4、设备执行、工序图、能力调度和有限批次示范。业务阶段 5 已实施 WP0（`cart_2` 不可用业务用例与冻结基线）、WP1（订单级调度观测）、WP2（有证据来源的设备状态）和 WP3（未启动工序局部改派；纯逻辑 + focused AGV 工序仿真 + 既有 single `full_flow` 对照）；WP6（规则代价）未实施；WP4/WP5 异常恢复规划已移除。见[阶段 5 剩余工作](plans/production-flow/v1-stage-05-remaining-work.md) · [阶段 5 基线报告](reports/production-flow/v1-stage-05-finite-recovery.md) · [设备状态与改派报告](reports/production-flow/v1-stage-05-device-state-reassignment.md) · [业务规划](../wiki/06-工业案例/柔性车间/当前规划/06-23-混线生产阶段5调度优化与设备状态.md)。
 
 | 类型 | 文档 |
 |---|---|
-| 活动方案 | [阶段 5 剩余工作（WP2/WP3/WP6）](plans/production-flow/v1-stage-05-remaining-work.md) |
-| 归档方案 | [阶段 2 设备执行适配](archive-plans/production-flow/v1-stage-02-device-executor-implementation.md) · [阶段 4 能力调度](archive-plans/production-flow/v1-stage-04-capability-scheduling-implementation.md) · [混线生产灵活性示范](archive-plans/production-flow/v1-mixed-production-flexibility-demo.md) · [Neo4j 图谱混线装配 MVP](archive-plans/production-flow/v1-neo4j-assembly-mixed-line-mvp.md) · [阶段 5 完整方案](archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md) |
-| 报告 | [阶段 0–1 静态工艺目录](reports/production-flow/v1-stage-00-01-static-process-catalog.md) · [阶段 2 设备执行](reports/production-flow/v1-stage-02-device-executor.md) · [阶段 3 工序 DAG](reports/production-flow/v1-stage-03-operation-dag.md) · [阶段 4 能力调度](reports/production-flow/v1-stage-04-capability-scheduling.md) · [混线灵活性示范](reports/production-flow/v1-mixed-production-flexibility-demo.md) · [Neo4j 图谱混线装配 MVP](reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md) · [阶段 5 基线](reports/production-flow/v1-stage-05-finite-recovery.md) |
+| 活动方案 | [阶段 5 剩余工作（WP6）](plans/production-flow/v1-stage-05-remaining-work.md) |
+| 归档方案 | [阶段 2 设备执行适配](archive-plans/production-flow/v1-stage-02-device-executor-implementation.md) · [阶段 4 能力调度](archive-plans/production-flow/v1-stage-04-capability-scheduling-implementation.md) · [混线生产灵活性示范](archive-plans/production-flow/v1-mixed-production-flexibility-demo.md) · [Neo4j 图谱混线装配 MVP](archive-plans/production-flow/v1-neo4j-assembly-mixed-line-mvp.md) · [阶段 5 完整方案](archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md) · [阶段 5 剩余工作原文（WP2/WP3/WP6）](archive-plans/production-flow/v1-stage-05-remaining-work.md) |
+| 报告 | [阶段 0–1 静态工艺目录](reports/production-flow/v1-stage-00-01-static-process-catalog.md) · [阶段 2 设备执行](reports/production-flow/v1-stage-02-device-executor.md) · [阶段 3 工序 DAG](reports/production-flow/v1-stage-03-operation-dag.md) · [阶段 4 能力调度](reports/production-flow/v1-stage-04-capability-scheduling.md) · [混线灵活性示范](reports/production-flow/v1-mixed-production-flexibility-demo.md) · [Neo4j 图谱混线装配 MVP](reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md) · [阶段 5 基线](reports/production-flow/v1-stage-05-finite-recovery.md) · [设备状态与未启动工序改派](reports/production-flow/v1-stage-05-device-state-reassignment.md) |
 | 参考 | [assembly_mvp 订单 fixture 与复现](reference/production-flow/assembly-mvp/README.md) |
-| 证据 | [生产流程验收证据目录](evidence/README.md) · [阶段 5 基线证据](evidence/production-flow/v1_stage5_baseline_20261124.json) |
+| 证据 | [生产流程验收证据目录](evidence/README.md) · [阶段 5 基线证据](evidence/production-flow/v1_stage5_baseline_20261124.json) · [阶段 5 WP2/WP3 纯逻辑证据](evidence/production-flow/v1_stage5_device_state_reassignment_20261208.json) |
 
 ### 订单编排
 

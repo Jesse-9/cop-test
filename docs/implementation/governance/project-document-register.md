@@ -5,7 +5,7 @@ tags:
   - 类别/项目管理
   - 类别/实施计划
 created: 2026-11-05
-updated: 2026-11-30
+updated: 2026-12-08
 status: published
 ---
 
@@ -43,7 +43,7 @@ status: published
 | `06-20` 阶段 2 设备目录与执行适配器 | [阶段 2 实施方案](../archive-plans/production-flow/v1-stage-02-device-executor-implementation.md)、[阶段 2 报告](../reports/production-flow/v1-stage-02-device-executor.md) | 实施与报告完成 |
 | `06-21` 阶段 3 配方实例化与工序 DAG | [阶段 3 报告](../reports/production-flow/v1-stage-03-operation-dag.md) | 实施与报告完成 |
 | `06-22` 阶段 4 产品变体与能力匹配调度 | [阶段 4 实施方案](../archive-plans/production-flow/v1-stage-04-capability-scheduling-implementation.md)、[阶段 4 报告](../reports/production-flow/v1-stage-04-capability-scheduling.md) | 已实施；默认工艺仍使用固定设备候选 |
-| `06-23` 业务阶段 5 调度优化与设备状态 | [阶段 5 剩余工作](../plans/production-flow/v1-stage-05-remaining-work.md)、[阶段 5 完整方案（归档）](../archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md)、[阶段 5 实施报告](../reports/production-flow/v1-stage-05-finite-recovery.md) | WP0（`cart_2` 不可用业务用例与冻结基线）和 WP1（订单级调度观测）已实施并通过纯测试；活动规划只保留 WP2/WP3/WP6（设备状态、未启动工序改派、规则代价）；WP4/WP5 异常恢复规划已移除，实机故障复现未执行 |
+| `06-23` 业务阶段 5 调度优化与设备状态 | [阶段 5 剩余工作](../plans/production-flow/v1-stage-05-remaining-work.md)、[阶段 5 剩余工作原文（归档）](../archive-plans/production-flow/v1-stage-05-remaining-work.md)、[阶段 5 完整方案（归档）](../archive-plans/production-flow/v1-stage-05-finite-recovery-implementation.md)、[阶段 5 基线报告](../reports/production-flow/v1-stage-05-finite-recovery.md)、[设备状态与改派报告](../reports/production-flow/v1-stage-05-device-state-reassignment.md) | WP0–WP3 已实施（WP2/WP3 为纯逻辑验证 + WP3 focused AGV 工序仿真 + single `full_flow` 对照）；活动规划只保留 WP6；WP4/WP5 异常恢复规划已移除，真实故障复现未执行 |
 | `06-24` 术语与对象模型、`06-25` 工艺流程映射 | [混线生产业务与代码运行说明](../../wiki/06-工业案例/柔性车间/混线生产业务与代码运行说明.md)、相关阶段报告 | 参考资料，不单独作为验收证据 |
 
 ## 产品能力提案（归档与活动）

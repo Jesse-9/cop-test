@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Iterable, Optional
 
+from ..spec import REASSIGNMENT_POLICY_VERSION
 from .orders import OrderRunContext
 from .process_model import (DIRECT_INPUT_JOIN_HANDLERS, MaterialPort,
                             OperationTemplate, ProcessCatalog,
@@ -1203,6 +1204,75 @@ class OperationRuntime:
         instance.selected_device_id = str(device_id)
         return instance
 
+    def revoke_selection(self, instance_id: str, sim_time: float, *,
+                         reason: str,
+                         device_state: Optional[dict] = None,
+                         resource_owner: str = "",
+                         evidence: Optional[dict] = None
+                         ) -> OperationInstance:
+        """撤销尚未启动工序的设备选择, 使其可重新参与候选筛选.
+
+        只允许 ``PENDING``/``WAITING``、尚无启动时间/execution ID/attempt/
+        已登记资源的实例; 撤销不改物料账本、不增加 attempt, 并把实例退回
+        ``PENDING`` 以便下一轮派工重新筛选. 已选择设备后重复撤销是幂等的,
+        不会重复写入证据或重复 claim. ``RUNNING`` 工序禁止改派.
+        """
+        instance = self.graph.require(instance_id)
+        if not instance.selected_device_id and not instance.dispatched:
+            return instance
+        if instance.dispatched and not instance.selected_device_id:
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 已派发但没有选定设备, 不能撤销")
+        if instance.state is TaskStatus.RUNNING \
+                or instance.started_sim_time is not None:
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 执行已启动, 禁止改派")
+        if instance.state not in (TaskStatus.PENDING, TaskStatus.WAITING):
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 状态 {instance.state.value} "
+                f"不能撤销设备选择")
+        if int(instance.attempts) != 0:
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 已有 {instance.attempts} 次尝试, "
+                f"不能撤销设备选择")
+        if instance.evidence.get("execution_id"):
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 已登记 execution ID, 不能撤销")
+        if instance.resources:
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 已登记资源 "
+                f"{list(instance.resources)}, 不能撤销")
+        template = self._template_for(instance)
+        if list(template.candidate_devices) != \
+                list(instance.candidate_device_ids):
+            raise OperationRuntimeError(
+                f"instance={instance_id}: recipe 候选已变化 "
+                f"{list(instance.candidate_device_ids)} != "
+                f"{list(template.candidate_devices)}, 不能按旧候选撤销")
+        if tuple(self.graph.predecessors(instance_id)) != \
+                tuple(instance.predecessor_instance_ids):
+            raise OperationRuntimeError(
+                f"instance={instance_id}: 前驱集合已变化, 不能撤销")
+        old_device_id = str(instance.selected_device_id)
+        record = {
+            "sim_time": round(float(sim_time), 4),
+            "reason": str(reason),
+            "old_device_id": old_device_id,
+            "candidate_device_ids": list(instance.candidate_device_ids),
+            "device_state": dict(device_state or {}),
+            "resource_owner": str(resource_owner or ""),
+            "policy_version": REASSIGNMENT_POLICY_VERSION,
+        }
+        if evidence:
+            record.update(evidence)
+        instance.evidence.setdefault("revocations", []).append(record)
+        instance.selected_device_id = ""
+        instance.dispatched = False
+        instance.state = TaskStatus.PENDING
+        instance.waiting_since = None
+        instance.phase = f"REVOKED: {reason}"
+        return instance
+
     def record_phase(self, instance_id: str,
                      phase: str) -> OperationInstance:
         """记录执行阶段文本; 生命周期状态只能经窄迁移方法写入."""
@@ -1318,6 +1388,18 @@ class OperationRuntime:
         }
 
     # ── 内部 ────────────────────────────────────────────────
+
+    def _template_for(self, instance: OperationInstance) -> OperationTemplate:
+        """按运行模式查找实例模板; 订单模式使用全局唯一 ID."""
+        try:
+            if self.order is not None:
+                return self.catalog.operation(instance.template_id)
+            return self.catalog.operation(instance.template_id,
+                                          self.recipe.id)
+        except ProcessModelError as exc:
+            raise OperationRuntimeError(
+                f"instance={instance.instance_id}: 模板查找失败: {exc}") \
+                from exc
 
     def _entry(self, entry_id: str):
         for entry in self.recipe.entries:

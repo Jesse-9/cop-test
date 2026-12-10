@@ -3,7 +3,7 @@ title: 阶段 5 业务用例与基线实施报告 — WP0/WP1
 type: report
 status: review
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-08
 scope: v1 UFLOW / 业务阶段 5 / 双车运输 / 订单级调度观测
 related:
   - ../../plans/production-flow/v1-stage-05-remaining-work.md
@@ -24,6 +24,13 @@ WP0（业务用例与冻结基线）和 WP1（订单级调度观测）的实施�
 恢复规划已移除**。本轮没有启动 CoppeliaSim，基线来自 2026-11-20 归档
 dual 运行的事件重算；`bound=False` 只是当前目录模型下“设备不可用”的静态
 代理。不能把本报告解释为设备健康、运行时改派或物理并行已具备。
+
+> 后续状态（2026-12-08）：WP2/WP3 已完成领域/应用层实现，并通过纯测试、
+> WP3 focused AGV 工序仿真（cart_2 故障后改派 agv_1 完成 A→D/D→E）和
+> 既有 single `full_flow` 对照（1 FINAL、11 条决策、0 次重派、无锁存）；
+> 真实故障注入与完整载荷转移未执行；WP6 仍未实施。见
+> [设备状态与未启动工序改派报告](v1-stage-05-device-state-reassignment.md)。
+> 本报告以下内容保留 2026-11-24 执行时点的事实，不据此更新当时结论。
 
 ## 1. 业务用例
 

@@ -3,7 +3,7 @@ title: 已完成规划归档索引
 type: index
 status: archived
 created: 2026-11-25
-updated: 2026-11-30
+updated: 2026-12-08
 ---
 
 # 已完成规划归档索引
@@ -33,7 +33,8 @@ updated: 2026-11-30
 | [阶段 4 产品变体与能力匹配调度](production-flow/v1-stage-04-capability-scheduling-implementation.md) | implemented | [阶段 4 报告](../reports/production-flow/v1-stage-04-capability-scheduling.md) | — |
 | [混线生产灵活性示范](production-flow/v1-mixed-production-flexibility-demo.md) | implemented（WP1/WP2） | [实施报告](../reports/production-flow/v1-mixed-production-flexibility-demo.md) | WP3/WP4 为条件包，未立项 |
 | [Neo4j 图谱混线装配 MVP](production-flow/v1-neo4j-assembly-mixed-line-mvp.md) | implemented（WP0–WP3） | [实施报告](../reports/production-flow/v1-neo4j-assembly-mixed-line-mvp.md) | 多订单并发/真实装配未实现 |
-| [阶段 5 历史完整方案（含已移除的 WP4/WP5）](production-flow/v1-stage-05-finite-recovery-implementation.md) | partially-implemented（WP0/WP1） | [阶段 5 报告](../reports/production-flow/v1-stage-05-finite-recovery.md) | [当前剩余 WP2/WP3/WP6](../plans/production-flow/v1-stage-05-remaining-work.md) |
+| [阶段 5 历史完整方案（含已移除的 WP4/WP5）](production-flow/v1-stage-05-finite-recovery-implementation.md) | partially-implemented（WP0/WP3） | [阶段 5 报告](../reports/production-flow/v1-stage-05-finite-recovery.md)、[设备状态与改派报告](../reports/production-flow/v1-stage-05-device-state-reassignment.md) | [当前剩余 WP6](../plans/production-flow/v1-stage-05-remaining-work.md) |
+| [阶段 5 剩余工作原文（WP2/WP3/WP6）](production-flow/v1-stage-05-remaining-work.md) | partially-implemented（WP2/WP3；WP6 未实施） | [设备状态与改派报告](../reports/production-flow/v1-stage-05-device-state-reassignment.md) | [当前剩余 WP6](../plans/production-flow/v1-stage-05-remaining-work.md) |
 
 ## 订单编排
 

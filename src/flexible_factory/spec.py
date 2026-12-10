@@ -32,7 +32,14 @@ TASK_FLOW_VERSION = "v1_taskflow_20261103"
 RESOURCE_POLICY_VERSION = "v1_resources_20261103"
 # 阶段 4 纯调度策略版本; 只随候选筛选/排序/选择规则变化递增. 它不属于
 # simulation/config.py 的冻结配置摘要, 不改变受保护工件的 config_digest.
-SCHEDULER_POLICY_VERSION = "v1_scheduler_20261104"
+# 20261208: 候选筛选增加设备可接单状态 (未知/过期/故障/停用阻止派工).
+SCHEDULER_POLICY_VERSION = "v1_scheduler_20261208"
+# 设备状态策略版本; 只随状态取值、来源信任、过期判定或证据字段变化递增.
+# 只出现在调度快照/报告/事件中, 不写入场景工件 config_digest.
+DEVICE_STATE_POLICY_VERSION = "v1_device_state_20261208"
+# 未启动工序撤销/重选策略版本; 只随可撤销条件、重选范围或事件语义变化
+# 递增. 不写入订单版本或 DAG digest.
+REASSIGNMENT_POLICY_VERSION = "v1_reassignment_20261208"
 # 订单自主编排策略版本; 只随 planner 搜索空间/选择规则/explain 语义变化
 # 递增. 版本写入订单版本元数据, 不改变场景工件 config_digest.
 # 20261121b: 增加场景 profile 过滤与直接来料 join (assembly_mvp).

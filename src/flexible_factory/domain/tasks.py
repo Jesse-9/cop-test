@@ -360,6 +360,7 @@ class TaskQueue:
         self.tasks: dict[str, OperationTask] = {}
         self.order: list[str] = []
         self.rejections: list[dict] = []
+        self.withdrawals: list[dict] = []
         self._serial = 0
 
     # ── 提交 ────────────────────────────────────────────────
@@ -387,6 +388,28 @@ class TaskQueue:
     def next_serial(self) -> int:
         self._serial += 1
         return self._serial
+
+    def withdraw(self, task_id: str, sim_time: float = 0.0,
+                 reason: str = "") -> OperationTask:
+        """撤下尚未启动的队列投影; 运行时实例仍由 OperationRuntime 持有.
+
+        只允许 PENDING/WAITING, 防止把已启动或已终结的任务从证据里移除.
+        """
+        task = self._require(task_id)
+        if task.status not in (TaskStatus.PENDING, TaskStatus.WAITING):
+            raise TaskError(
+                f"{task_id} 状态 {task.status.value} 不能撤下队列")
+        self.tasks.pop(task_id, None)
+        if task_id in self.order:
+            self.order.remove(task_id)
+        self.withdrawals.append({
+            "sim_time": round(float(sim_time), 4),
+            "task_id": task_id,
+            "kind": task.kind,
+            "uid": int(task.uid),
+            "reason": str(reason),
+        })
+        return task
 
     def _reject(self, task: OperationTask, sim_time: float,
                 reason: str) -> None:
@@ -553,6 +576,7 @@ class TaskQueue:
             "capacity": self.capacity,
             "tasks": [task.as_dict() for task in self.all()],
             "rejections": list(self.rejections),
+            "withdrawals": list(self.withdrawals),
             "all_done": self.all_done(),
             "any_failed": self.any_failed(),
             "any_blocked": self.any_blocked(),

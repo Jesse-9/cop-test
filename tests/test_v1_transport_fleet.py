@@ -91,18 +91,23 @@ def test_fleet_config_reports_policy_and_verified_pairs():
 def test_effective_candidates_follow_fleet_assignment():
     from flexible_factory.application.coordinator import RunCoordinator
     from flexible_factory.domain.default_process import default_catalog
+    from flexible_factory.domain.scheduling import DeviceStateRegistry
 
     coordinator = object.__new__(RunCoordinator)
+    coordinator.device_states = DeviceStateRegistry()
+    coordinator.device_states.seed_available(
+        ["agv_1", "cart_2"], sim_time=0.0)
     template = default_catalog().operation("transport_DE")
     candidates = tuple(template.candidate_devices)
 
     coordinator.fleet_config = tf.FleetConfig(tf.FLEET_SINGLE)
-    assert coordinator._effective_candidates(template, candidates) == \
+    assert coordinator._effective_candidates(
+        template, candidates, sim_time=0.0) == \
         (template.candidate_devices[0],)
 
     coordinator.fleet_config = tf.FleetConfig(tf.FLEET_DUAL)
-    assert coordinator._effective_candidates(template, candidates) == \
-        ("cart_2",)
+    assert coordinator._effective_candidates(
+        template, candidates, sim_time=0.0) == ("cart_2",)
 
 
 def test_fleet_assignment_is_validated_against_catalog():

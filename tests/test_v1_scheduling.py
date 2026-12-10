@@ -12,13 +12,25 @@ from __future__ import annotations
 import json
 
 from flexible_factory.domain.default_process import default_catalog
-from flexible_factory.domain.scheduling import (DeviceView, MaterialView,
+from flexible_factory.domain.scheduling import (DEVICE_STATE_AVAILABLE,
+                                                DEVICE_STATE_FAULTED,
+                                                DeviceState, DeviceStateError,
+                                                DeviceStateRegistry,
+                                                DeviceView, MaterialView,
                                                 OperationView,
                                                 SchedulingSnapshot,
                                                 plan_ready)
 from flexible_factory.simulation.device_binding import device_bindings
 
 CATALOG = default_catalog()
+
+
+def _available_states(devices, sim_time: float = 0.0) -> dict:
+    return {
+        device.device_id: DeviceState(
+            device_id=device.device_id, state=DEVICE_STATE_AVAILABLE,
+            source="static_catalog", observed_sim_time=sim_time)
+        for device in devices}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -51,20 +63,29 @@ def _op(instance_id: str, *, candidates=("arm_A",), capability="pick",
 def _snapshot(operations, devices, *, materials=None, free=None,
               owners=None, busy=None, verified=(), agv_at="A",
               settled=True, sim_time=0.0, vehicle_at=None,
-              vehicle_settled=None) -> SchedulingSnapshot:
+              vehicle_settled=None, states=None,
+              trusted_sources=None) -> SchedulingSnapshot:
+    devices = tuple(devices)
+    if states is None:
+        states = _available_states(devices, sim_time)
+    kwargs = {}
+    if trusted_sources is not None:
+        kwargs["trusted_device_state_sources"] = frozenset(trusted_sources)
     return SchedulingSnapshot(
         sim_time=sim_time, operations=tuple(operations),
-        devices=tuple(devices),
+        devices=devices,
         materials=tuple(materials if materials is not None else [
             MaterialView(1, "RAW_A", "line_s1a")]),
         free_zones=dict(free if free is not None else
                         {"handoff_ac": True}),
         resource_owners=dict(owners or {}),
         busy_devices=dict(busy or {}),
+        device_states=dict(states),
         verified_pairs=frozenset(verified),
         agv_at_dock=agv_at, agv_dock_settled=settled,
         vehicle_at_dock=dict(vehicle_at or {}),
-        vehicle_dock_settled=dict(vehicle_settled or {}))
+        vehicle_dock_settled=dict(vehicle_settled or {}),
+        **kwargs)
 
 
 def _decision(result, instance_id: str):
@@ -160,6 +181,149 @@ def test_agv_transport_ignores_same_zone_destination_capacity():
     decision = _decision(result, "run:1:move")
     assert decision.selected_device_id == "agv_1"
     assert decision.candidates[0].reasons == ()
+
+
+def test_device_state_fault_blocks_dispatch_until_available():
+    operation = _op("run:1:op", resources=("arm_A",))
+    device = _arm("arm_A", resources=("arm_A",),
+                  zones=("line_s1a", "handoff_ac"))
+    faulted = {"arm_A": DeviceState(
+        device_id="arm_A", state=DEVICE_STATE_FAULTED,
+        source="fault_injection", observed_sim_time=0.0,
+        reason="focused fault", evidence={"case": "unit"})}
+
+    decision = _decision(plan_ready(_snapshot(
+        [operation], [device], states=faulted)), "run:1:op")
+    assert decision.selected_device_id == ""
+    assert any(reason.startswith("DEVICE_STATE_FAULTED")
+               for reason in decision.candidates[0].reasons)
+    assert decision.candidates[0].conditions == ()
+
+    # 可接单 -> 故障/停用 -> 可接单: 恢复 AVAILABLE 后重新派工.
+    recovered = {"arm_A": DeviceState(
+        device_id="arm_A", state=DEVICE_STATE_AVAILABLE,
+        source="operator", observed_sim_time=5.0)}
+    decision = _decision(plan_ready(_snapshot(
+        [operation], [device], states=recovered, sim_time=5.0)),
+        "run:1:op")
+    assert decision.selected_device_id == "arm_A"
+    assert decision.candidates[0].reasons == ()
+
+
+def test_unknown_expired_or_untrusted_state_blocks_dispatch():
+    operation = _op("run:1:op", resources=("arm_A",))
+    device = _arm("arm_A", resources=("arm_A",),
+                  zones=("line_s1a", "handoff_ac"))
+
+    unknown = _decision(plan_ready(_snapshot(
+        [operation], [device], states={})), "run:1:op")
+    assert unknown.candidates[0].reasons == ("DEVICE_STATE_UNKNOWN",)
+
+    expired_state = {"arm_A": DeviceState(
+        device_id="arm_A", state=DEVICE_STATE_AVAILABLE,
+        source="fault_injection", observed_sim_time=0.0,
+        valid_until=5.0)}
+    expired = _decision(plan_ready(_snapshot(
+        [operation], [device], states=expired_state, sim_time=10.0)),
+        "run:1:op")
+    assert any(reason.startswith("DEVICE_STATE_EXPIRED")
+               for reason in expired.candidates[0].reasons)
+
+    untrusted_state = {"arm_A": DeviceState(
+        device_id="arm_A", state=DEVICE_STATE_AVAILABLE,
+        source="unregistered_feed", observed_sim_time=0.0)}
+    untrusted = _decision(plan_ready(_snapshot(
+        [operation], [device], states=untrusted_state)), "run:1:op")
+    assert any(reason.startswith("DEVICE_STATE_SOURCE_UNTRUSTED")
+               for reason in untrusted.candidates[0].reasons)
+
+
+def test_device_state_registry_records_evidence_and_rejects_older_updates():
+    registry = DeviceStateRegistry()
+    first = registry.set_state(
+        "cart_2", DEVICE_STATE_AVAILABLE, source="operator",
+        sim_time=1.0, reason="checked", evidence={"check": "visual"})
+    second = registry.set_state(
+        "cart_2", DEVICE_STATE_FAULTED, source="fault_injection",
+        sim_time=2.0, reason="drive fault")
+    assert first.available and not second.available
+    assert registry.state("cart_2") == second
+    assert len(registry.as_dict()["history"]) == 2
+    assert registry.as_dict()["history"][0]["evidence"] == {"check": "visual"}
+    try:
+        registry.set_state(
+            "cart_2", DEVICE_STATE_AVAILABLE, source="operator",
+            sim_time=1.5)
+    except DeviceStateError as exc:
+        assert "早于当前记录" in str(exc)
+    else:  # pragma: no cover - 失败路径必须显式拒绝
+        raise AssertionError("过期状态更新未被拒绝")
+
+    try:
+        registry.set_state(
+            "cart_2", "BUSY", source="operator", sim_time=3.0)
+    except DeviceStateError as exc:
+        assert "BUSY" in str(exc)
+    else:  # pragma: no cover
+        raise AssertionError("BUSY 不应写成设备状态")
+
+
+def test_faulted_fixed_vehicle_falls_back_to_recipe_alternative():
+    operation = OperationView(
+        instance_id="run:1:move", template_id="transport_DE",
+        kind="transport_de", uid=2, executor_kind="agv",
+        capability="agv_transport",
+        candidate_device_ids=("agv_1", "cart_2"),
+        input_zones=("agv",), input_item_types=("PART_DE",),
+        destination_zone="agv", source_kind="agv", sink_kind="agv",
+        route_origin_dock="D", route_destination_dock="E",
+        vehicle_id="cart_2")
+    devices = [
+        DeviceView(device_id="agv_1", kind="agv",
+                   capabilities=("agv_transport",),
+                   resources=("agv_lane_west", "dock_D", "dock_E"),
+                   zones=("agv",)),
+        DeviceView(device_id="cart_2", kind="agv",
+                   capabilities=("agv_transport",),
+                   resources=("agv_lane_east", "dock_D", "dock_E"),
+                   zones=("agv",)),
+    ]
+    states = {
+        "agv_1": DeviceState("agv_1", DEVICE_STATE_AVAILABLE,
+                             "static_catalog", 0.0),
+        "cart_2": DeviceState("cart_2", DEVICE_STATE_FAULTED,
+                              "fault_injection", 0.0,
+                              reason="cart_2 unavailable"),
+    }
+    # cart_2 停在 E, agv_1 停在 D: 条件必须按当前候选设备查询, 不能沿用
+    # vehicle_id=cart_2 的停靠事实.
+    result = plan_ready(_snapshot(
+        [operation], devices, states=states,
+        materials=[MaterialView(2, "PART_DE", "agv")],
+        free={"agv": False},
+        vehicle_at={"agv_1": "D", "cart_2": "E"},
+        vehicle_settled={"agv_1": True, "cart_2": True},
+        verified={("cart_2", "transport_DE")}))
+    decision = _decision(result, "run:1:move")
+    assert decision.selected_device_id == "agv_1"
+    assert decision.candidates[0].accepted
+    assert not decision.candidates[0].conditions
+    assert decision.candidates[1].device_id == "cart_2"
+    assert any(reason.startswith("DEVICE_STATE_FAULTED")
+               for reason in decision.candidates[1].reasons)
+
+
+def test_busy_condition_is_derived_and_does_not_become_a_device_state():
+    operation = _op("run:1:op", resources=("arm_A",))
+    device = _arm("arm_A", resources=("arm_A",),
+                  zones=("line_s1a", "handoff_ac"))
+    result = plan_ready(_snapshot(
+        [operation], [device],
+        busy={"arm_A": "execution/arm_A#1"}))
+    decision = _decision(result, "run:1:op")
+    assert decision.selected_device_id == "arm_A"
+    assert any(condition.startswith("DEVICE_BUSY")
+               for condition in decision.candidates[0].conditions)
 
 
 def test_vehicle_dock_conditions_use_assigned_vehicle_state():
@@ -271,7 +435,7 @@ def test_decision_is_json_serializable():
     assert payload["decisions"][0]["selected_device_id"] == "arm_A"
     # 未建模维度显式标注, 不静默当作通过.
     assert payload["decisions"][0]["not_modeled"] == [
-        "device_health", "tool_payload", "pose_envelope"]
+        "device_health_detail", "tool_payload", "pose_envelope"]
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -321,6 +485,7 @@ def test_every_default_operation_explains_its_fixed_device():
     snapshot = SchedulingSnapshot(
         sim_time=0.0, operations=tuple(operations),
         devices=tuple(devices), materials=tuple(materials),
+        device_states=_available_states(devices),
         free_zones={zone: True for zone in (
             "handoff_ac", "line_ce", "buffer_e_c", "buffer_e_d", "agv",
             "output_e")},

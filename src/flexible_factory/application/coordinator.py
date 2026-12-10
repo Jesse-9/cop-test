@@ -59,7 +59,8 @@ from ..domain.order_compiler import CompiledOrder
 from ..domain.process_model import (DIRECT_INPUT_JOIN_HANDLERS,
                                     OperationTemplate, ProcessCatalog)
 from ..domain.resources import ResourceTable
-from ..domain.scheduling import (SCHEDULER_POLICY_VERSION, DeviceView,
+from ..domain.scheduling import (SCHEDULER_POLICY_VERSION, DeviceState,
+                                 DeviceStateRegistry, DeviceView,
                                  MaterialView, OperationView,
                                  SchedulingSnapshot, plan_ready)
 from ..domain.fleet_policy import FleetConfig
@@ -115,7 +116,9 @@ class RunCoordinator:
                  batch: Optional[Mapping[str, int]] = None,
                  fleet_mode: str = "single",
                  order_plan: Optional[CompiledOrder] = None,
-                 path_reuse: Optional[object] = None) -> None:
+                 path_reuse: Optional[object] = None,
+                 device_states: Optional[DeviceStateRegistry] = None
+                 ) -> None:
         if scenario not in cfg.FLOW_SCENARIOS:
             raise CoordinatorError(f"未知 scenario: {scenario!r}")
         # 批次只影响本次运行的来源数量; 显式输入在创建任何任务前校验,
@@ -127,6 +130,18 @@ class RunCoordinator:
         # 循环依赖均在此拒绝, 错误信息带 recipe/operation 定位.
         self.process_report = self.catalog.validate()
         self.recipe = self.catalog.recipe(DEFAULT_RECIPE_ID)
+        # 设备可接单状态: 启动基线只表示“未登记故障”, 不是健康遥测.
+        # 调用方注入的 registry 原样使用; 其中缺失的状态保持“未知”并由
+        # 调度器拒绝, 不会被启动基线覆盖.
+        if device_states is None:
+            self.device_states = DeviceStateRegistry()
+            self.device_states.seed_available(
+                [device.id for device in self.catalog.devices],
+                sim_time=0.0, source="static_catalog",
+                reason="启动基线; 未接入运行时健康遥测",
+                evidence={"catalog_version": self.catalog.version})
+        else:
+            self.device_states = device_states
         self.order_plan = order_plan
         self.order = None if order_plan is None else order_plan.context
         if order_plan is not None:
@@ -214,7 +229,11 @@ class RunCoordinator:
         # 执行 ID 在 executor.start 后回填.
         self.schedule_decisions: list[dict] = []
         self.schedule_waits: list[dict] = []
+        self.schedule_reassignments: list[dict] = []
+        self.schedule_reassign_refusals: list[dict] = []
         self._schedule_wait_reason: dict[str, str] = {}
+        self._pending_reassignments: dict[str, dict] = {}
+        self._reassign_refusal_reason: dict[str, str] = {}
         self._device_view_cache: Optional[list[DeviceView]] = None
         self.events: list[dict] = []
         self.injected: list[dict] = []
@@ -322,13 +341,27 @@ class RunCoordinator:
                         f"与固定分工策略")
 
     def _effective_candidates(self, template: OperationTemplate,
-                              candidates) -> tuple[str, ...]:
-        """运输工序只保留固定分工车辆; 其它工序保持 recipe 候选."""
+                              candidates, *, instance=None,
+                              sim_time: Optional[float] = None
+                              ) -> tuple[str, ...]:
+        """运输工序的设备候选范围.
+
+        正常路径沿用固定分工车辆; 已记录撤销/重选的实例恢复 recipe 全集.
+        此外, 固定车辆在**首次筛选前**已不可接单时也恢复 recipe 全集,
+        让调度器按状态过滤选择已验收备选; 固定车辆可用时仍只保留它,
+        不改变正常固定映射.
+        """
         values = tuple(str(value) for value in candidates or ())
         if template.executor_kind != "agv":
             return values
+        if instance is not None and instance.evidence.get("revocations"):
+            return values
         vehicle = self.fleet_config.vehicle_for(template.kind)
-        return (vehicle,) if vehicle in values else values
+        if vehicle not in values:
+            return values
+        if self._device_available(vehicle, sim_time):
+            return (vehicle,)
+        return values
 
     def _vehicle_settled(self, vehicle_id: str) -> bool:
         """车辆是否停在记录的 dock 并满足停稳判据."""
@@ -610,11 +643,16 @@ class RunCoordinator:
         由 :meth:`_check_join` 提交账本, 不参与臂/AGV 派工. 策略只做静态/
         物料筛选与选择记录; 资源申请仍由 :meth:`_poll_unit` /
         :meth:`_start_transport` 全量完成.
+
+        阶段 5 WP3: 先撤销所选设备已不可接单、但尚未启动的实例, 再按
+        recipe 全集重选; 撤销/重选事件只在该实例真正发生改派时记录.
         """
+        self._revoke_unavailable_selections(sim_time)
         ready = [instance for instance in self.op_runtime.ready()
                  if self._template(
                      instance.template_id).executor_kind != "logic"]
         if not ready:
+            self._flush_pending_reassignments(sim_time)
             return
         snapshot = self._scheduling_snapshot(sim_time, ready)
         # 快照摘要只在真正发出决策/等待/拒绝事件时计算, 避免在无状态
@@ -634,6 +672,7 @@ class RunCoordinator:
                 continue
             template = self._template(instance.template_id)
             record = self._decision_record(decision, instance)
+            reassigning = instance.instance_id in self._pending_reassignments
             record["order_id"] = str(instance.order_id)
             record["order_version"] = int(instance.order_version)
             record["snapshot_summary"] = {
@@ -643,6 +682,7 @@ class RunCoordinator:
                 "free_zones": len(snapshot.free_zones),
                 "resource_owners": len(snapshot.resource_owners),
                 "busy_devices": len(snapshot.busy_devices),
+                "device_states": len(snapshot.device_states),
                 "verified_pairs": len(snapshot.verified_pairs),
             }
             record["wait_s"] = round(max(
@@ -672,6 +712,9 @@ class RunCoordinator:
                                 uid=instance.uid,
                                 detail={"reason": decision.defer_reason,
                                         "decision": record})
+                if reassigning:
+                    record["snapshot_digest"] = snapshot_digest()
+                    self._emit_reassignment(instance, record, sim_time, "")
                 continue
             self._schedule_wait_reason.pop(instance.instance_id, None)
             record["snapshot_digest"] = snapshot_digest()
@@ -685,22 +728,293 @@ class RunCoordinator:
                             uid=instance.uid,
                             detail={"reason": str(exc),
                                     "decision": record})
+                if reassigning:
+                    self._emit_reassignment(instance, record, sim_time, "")
                 self._freeze(f"SCHEDULE_REJECTED: {exc}", sim_time)
                 return
             task = make_task_from_operation(
                 template, instance.uid, instance=instance, sim_time=sim_time)
             if not self._submit(task, sim_time):
+                if reassigning:
+                    rejected = dict(record)
+                    rejected["defer_reason"] = "QUEUE_REJECTED"
+                    self._emit_reassignment(
+                        instance, rejected, sim_time, "")
                 continue
             self.schedule_decisions.append(record)
             self._event("SCHEDULE_DECISION", task_id=task.task_id,
                         uid=task.uid, device=decision.selected_device_id,
                         detail=record)
+            self._note_initial_fallback(
+                instance, template, decision, record, sim_time)
+            if reassigning:
+                self._emit_reassignment(
+                    instance, record, sim_time, decision.selected_device_id)
+        self._flush_pending_reassignments(sim_time)
+
+    # ── 未启动工序改派 (阶段 5 WP3) ───────────────────────
+
+    @staticmethod
+    def _fault_code(state_error: str) -> str:
+        return str(state_error).split(":", 1)[0].strip()
+
+    def _note_initial_fallback(self, instance, template: OperationTemplate,
+                               decision, record: dict,
+                               sim_time: float) -> None:
+        """记录“固定车辆在首次筛选前不可用”的改派.
+
+        没有旧排队任务可撤销, 因此 ``revoke_result`` 明确标记
+        ``NO_PRIOR_SELECTION``; 不增加 attempt、不触碰物料账本.
+        """
+        if template.executor_kind != "agv":
+            return
+        if instance.evidence.get("revocations"):
+            return
+        if not decision.selected_device_id:
+            return
+        fixed = self.fleet_config.vehicle_for(template.kind)
+        if fixed not in instance.candidate_device_ids:
+            return
+        if decision.selected_device_id == fixed:
+            return
+        state_error = self._device_state_error(fixed, sim_time)
+        if not state_error:
+            return
+        state = self.device_states.state(fixed)
+        payload = {
+            "sim_time": round(float(sim_time), 4),
+            "instance_id": instance.instance_id,
+            "task_id": instance.task_id,
+            "uid": int(instance.uid),
+            "old_device_id": fixed,
+            "new_device_id": str(decision.selected_device_id),
+            "reason": self._fault_code(state_error),
+            "state_error": state_error,
+            "fault_evidence": (state.as_dict()
+                               if state is not None else {}),
+            "revoke_result": "NO_PRIOR_SELECTION",
+            "resource_owner": "",
+            "withdrawn_task_id": "",
+            "attempts": int(instance.attempts),
+            "defer_reason": "",
+            "policy_version": spec.REASSIGNMENT_POLICY_VERSION,
+            "decision": record,
+        }
+        self.schedule_reassignments.append(payload)
+        self._event("SCHEDULE_REASSIGN", task_id=instance.task_id,
+                    uid=instance.uid, device=str(decision.selected_device_id),
+                    detail=payload)
+
+    def _revoke_unavailable_selections(self, sim_time: float) -> None:
+        """撤销所选设备已不可接单、尚未启动的工序选择.
+
+        只有通过应用层条件的实例才撤销: 队列投影仍为 PENDING/WAITING、
+        未启动/无 execution ID/未持有资源、物料仍在输入区域、旧车辆没有
+        活动执行. 条件不满足时记录可追踪的拒绝事件, 不触碰实例状态.
+        """
+        for instance in list(self.op_runtime.instances()):
+            if not instance.selected_device_id:
+                self._reassign_refusal_reason.pop(instance.instance_id, None)
+                continue
+            if instance.state is TaskStatus.RUNNING \
+                    or instance.state.terminal:
+                continue
+            old_device_id = str(instance.selected_device_id)
+            state_error = self._device_state_error(old_device_id, sim_time)
+            if not state_error:
+                self._reassign_refusal_reason.pop(instance.instance_id, None)
+                continue
+            template = self._template(instance.template_id)
+            if template.executor_kind == "logic":
+                continue
+            task = self.queue.get(instance.task_id)
+            refusal = self._reassignment_refusal(
+                instance, task, template, old_device_id)
+            if refusal:
+                self._note_reassign_refusal(
+                    instance, old_device_id, state_error, refusal,
+                    self._owner(task) if task is not None else "", sim_time)
+                continue
+            state = self.device_states.state(old_device_id)
+            owner = self._owner(task)
+            try:
+                self.op_runtime.revoke_selection(
+                    instance.instance_id, sim_time, reason=state_error,
+                    device_state=(state.as_dict() if state is not None
+                                  else {}),
+                    resource_owner=owner)
+            except OperationRuntimeError as exc:
+                self._note_reassign_refusal(
+                    instance, old_device_id, state_error,
+                    f"REVOKE_REJECTED: {exc}", owner, sim_time)
+                continue
+            if task is not None:
+                try:
+                    self.queue.withdraw(task.task_id, sim_time, state_error)
+                except Exception:
+                    pass
+                self._event("TASK_WITHDRAWN", task_id=task.task_id,
+                            uid=task.uid, device=old_device_id,
+                            detail={"reason": state_error,
+                                    "instance_id": instance.instance_id,
+                                    "reassignment": True})
+            self._withdraw_reposition_tasks(
+                instance, template, old_device_id, sim_time)
+            self._reassign_refusal_reason.pop(instance.instance_id, None)
+            self._pending_reassignments[instance.instance_id] = {
+                "old_device_id": old_device_id,
+                "reason": self._fault_code(state_error),
+                "state_error": state_error,
+                "device_state": (state.as_dict()
+                                 if state is not None else {}),
+                "resource_owner": owner,
+                "withdrawn_task_id": "" if task is None else task.task_id,
+            }
+
+    def _note_reassign_refusal(self, instance, old_device_id: str,
+                               state_error: str, refusal: str, owner: str,
+                               sim_time: float) -> None:
+        """同一实例同一拒绝原因只记录一次, 防止每 tick 重复事件."""
+        previous = self._reassign_refusal_reason.get(instance.instance_id)
+        if previous == refusal:
+            return
+        self._reassign_refusal_reason[instance.instance_id] = refusal
+        payload = {
+            "sim_time": round(float(sim_time), 4),
+            "instance_id": instance.instance_id,
+            "task_id": instance.task_id,
+            "uid": int(instance.uid),
+            "old_device_id": old_device_id,
+            "state_error": state_error,
+            "refusal_reason": refusal,
+            "resource_owner": str(owner or ""),
+            "attempts": int(instance.attempts),
+            "policy_version": spec.REASSIGNMENT_POLICY_VERSION,
+        }
+        self.schedule_reassign_refusals.append(payload)
+        self._event("SCHEDULE_REASSIGN_REFUSED",
+                    task_id=instance.task_id, uid=instance.uid,
+                    device=old_device_id, detail=payload)
+
+    def _reassignment_refusal(self, instance, task, template,
+                              old_device_id: str) -> str:
+        if task is None:
+            return "TASK_NOT_IN_QUEUE"
+        if instance.state not in (TaskStatus.PENDING, TaskStatus.WAITING):
+            return f"INSTANCE_STATE_{instance.state.value}"
+        if instance.started_sim_time is not None \
+                or int(instance.attempts) != 0:
+            return "EXECUTION_STARTED"
+        if instance.evidence.get("execution_id"):
+            return "EXECUTION_ID_PRESENT"
+        if instance.resources:
+            return "RESOURCES_RECORDED"
+        if task.status not in (TaskStatus.PENDING, TaskStatus.WAITING):
+            return f"TASK_STATE_{task.status.value}"
+        if not task.runtime_backed:
+            return "NOT_RUNTIME_BACKED"
+        for record in self.controllers.values():
+            if record.task_id == task.task_id:
+                return "CONTROLLER_ACTIVE"
+        runtime = self.fleet.get(old_device_id)
+        if runtime is not None:
+            try:
+                if runtime.executor is not None and runtime.executor.active:
+                    return "OLD_DEVICE_EXECUTING"
+            except Exception:
+                return "OLD_DEVICE_STATE_UNKNOWN"
+        owner = self._owner(task)
+        held = self.resources.held_by(owner)
+        if held:
+            return f"RESOURCES_HELD: {sorted(held)}"
+        flow = self.flow.by_uid(instance.uid)
+        rec = self.materials.by_uid(instance.uid)
+        if flow is None:
+            return "MATERIAL_RECORD_MISSING"
+        if rec is None or rec.sim_handle is None:
+            return "UID_NOT_REGISTERED"
+        if not template.inputs:
+            return "TEMPLATE_INPUT_MISSING"
+        if flow.zone != template.inputs[0].zone:
+            return f"MATERIAL_ZONE_CHANGED: {flow.zone}"
+        if flow.item_type not in template.input_types:
+            return (f"MATERIAL_TYPE_CHANGED: {flow.item_type.value}")
+        return ""
+
+    def _withdraw_reposition_tasks(self, instance, template: OperationTemplate,
+                                   old_device_id: str,
+                                   sim_time: float) -> None:
+        """撤下为被改派运输任务创建、但尚未启动的空载调机任务."""
+        if template.executor_kind != "agv":
+            return
+        origin = template.route_origin_dock
+        if not origin:
+            return
+        for task in list(self.queue.by_kind(cfg.TASK_KIND_REPOSITION)):
+            if int(task.uid) != int(instance.uid):
+                continue
+            if task.destination != origin:
+                continue
+            if str(task.device or "") not in ("", old_device_id):
+                continue
+            if task.status not in (TaskStatus.PENDING, TaskStatus.WAITING):
+                continue
+            try:
+                self.queue.withdraw(
+                    task.task_id, sim_time,
+                    f"撤销改派 {instance.instance_id}")
+            except Exception:
+                continue
+            self._event("TASK_WITHDRAWN", task_id=task.task_id,
+                        uid=task.uid, device=old_device_id,
+                        detail={"reason": "reassignment",
+                                "instance_id": instance.instance_id,
+                                "reassignment": True})
+
+    def _emit_reassignment(self, instance, record: dict,
+                           sim_time: float, new_device_id: str) -> None:
+        pending = self._pending_reassignments.pop(
+            instance.instance_id, None)
+        if pending is None:
+            return
+        payload = {
+            "sim_time": round(float(sim_time), 4),
+            "instance_id": instance.instance_id,
+            "task_id": instance.task_id,
+            "uid": int(instance.uid),
+            "old_device_id": pending["old_device_id"],
+            "new_device_id": str(new_device_id or ""),
+            "reason": pending["reason"],
+            "state_error": pending["state_error"],
+            "fault_evidence": dict(pending["device_state"]),
+            "revoke_result": "REVOKED",
+            "resource_owner": pending["resource_owner"],
+            "withdrawn_task_id": pending["withdrawn_task_id"],
+            "attempts": int(instance.attempts),
+            "defer_reason": ("" if new_device_id else str(
+                record.get("defer_reason") or "NO_FEASIBLE_CANDIDATE")),
+            "policy_version": spec.REASSIGNMENT_POLICY_VERSION,
+        }
+        if record:
+            payload["decision"] = record
+        self.schedule_reassignments.append(payload)
+        self._event("SCHEDULE_REASSIGN", task_id=instance.task_id,
+                    uid=instance.uid, device=str(new_device_id or ""),
+                    detail=payload)
+
+    def _flush_pending_reassignments(self, sim_time: float) -> None:
+        for instance_id in list(self._pending_reassignments):
+            instance = self.op_runtime.instance(instance_id)
+            if instance is None:
+                self._pending_reassignments.pop(instance_id, None)
+                continue
+            self._emit_reassignment(instance, {}, sim_time, "")
 
     # ── 调度快照 ────────────────────────────────────────────
 
     def _scheduling_snapshot(self, sim_time: float,
                              ready: list) -> SchedulingSnapshot:
-        operations = tuple(self._operation_view(instance)
+        operations = tuple(self._operation_view(instance, sim_time)
                            for instance in ready)
         devices = tuple(self._device_views())
         materials = []
@@ -726,22 +1040,21 @@ class RunCoordinator:
             resource_owners={name: owner for name, owner
                              in self.resources.owners.items() if owner},
             busy_devices=self._busy_devices(),
+            device_states=self.device_states.snapshot(),
+            trusted_device_state_sources=self.device_states.trusted_sources,
             verified_pairs=self.fleet_config.verified_pairs(),
             agv_at_dock=self.agv_at_dock,
             agv_dock_settled=self._agv_dock_settled(),
             vehicle_at_dock=vehicle_docks,
             vehicle_dock_settled=vehicle_settled)
 
-    def _operation_view(self, instance) -> OperationView:
+    def _operation_view(self, instance, sim_time: float) -> OperationView:
         template = self._template(instance.template_id)
         candidates = self._effective_candidates(
-            template,
-            instance.candidate_device_ids or template.candidate_devices)
-        vehicle_id = ""
-        if template.executor_kind == "agv" \
-                or template.source_kind == "agv" \
-                or template.sink_kind == "agv":
-            vehicle_id = self.fleet_config.vehicle_for(template.kind)
+            template, instance.candidate_device_ids or
+            template.candidate_devices, instance=instance,
+            sim_time=sim_time)
+        vehicle_id = self._task_vehicle_id_for_instance(instance, template)
         return OperationView(
             instance_id=instance.instance_id,
             task_id=instance.task_id,
@@ -820,6 +1133,48 @@ class RunCoordinator:
             except Exception:
                 continue
         return busy
+
+    # ── 设备可接单状态 ──────────────────────────────────────
+
+    def set_device_state(self, device_id: str, state: str, *,
+                         source: str = "operator", reason: str = "",
+                         sim_time: Optional[float] = None,
+                         valid_until: Optional[float] = None,
+                         evidence: Optional[Mapping[str, object]] = None
+                         ) -> DeviceState:
+        """写入一条设备可接单状态并记录事件.
+
+        只接受 AVAILABLE/FAULTED/OFFLINE; BUSY 由活动 execution/资源 owner
+        派生, 不能经本接口伪造. 来源、仿真时间、原因和证据写入状态与
+        ``DEVICE_STATE`` 事件; 未知设备或过期/倒序证据抛
+        :class:`DeviceStateError`/``ProcessModelError``.
+        """
+        self.catalog.device(str(device_id))
+        now = self._sim_time() if sim_time is None else float(sim_time)
+        row = self.device_states.set_state(
+            str(device_id), state, source=source, sim_time=now,
+            reason=reason, valid_until=valid_until, evidence=evidence)
+        self._event("DEVICE_STATE", device=row.device_id,
+                    detail=row.as_dict())
+        return row
+
+    def device_state(self, device_id: str) -> Optional[DeviceState]:
+        return self.device_states.state(device_id)
+
+    def device_state_summary(self) -> dict:
+        return self.device_states.as_dict()
+
+    def _device_state_error(self, device_id: str,
+                            sim_time: Optional[float] = None) -> str:
+        state = self.device_states.state(device_id)
+        if state is None:
+            return "DEVICE_STATE_UNKNOWN"
+        at = self._sim_time() if sim_time is None else float(sim_time)
+        return state.check(at, self.device_states.trusted_sources)
+
+    def _device_available(self, device_id: str,
+                          sim_time: Optional[float] = None) -> bool:
+        return not self._device_state_error(device_id, sim_time)
 
     def _agv_dock_settled(self) -> bool:
         try:
@@ -943,6 +1298,11 @@ class RunCoordinator:
             if task.runtime_backed and \
                     task.selected_device_id != device_id:
                 continue
+            state_error = self._device_state_error(device_id, sim_time)
+            if state_error:
+                self._note_wait(task, sim_time,
+                                f"设备状态: {state_error}")
+                continue
             template = self._operation(task)
             if (self._line_faulted
                     and self._task_consumes_line(
@@ -990,7 +1350,7 @@ class RunCoordinator:
                 dest_zone, f"{dest_zone} 占用")
         if template.source_kind == "agv" or template.sink_kind == "agv":
             dock = template.dock
-            vehicle_id = self.fleet_config.vehicle_for(template.kind)
+            vehicle_id = self._task_vehicle_id(task, template)
             runtime = self.fleet.get(vehicle_id)
             if runtime is None:
                 return False, (f"车辆 {vehicle_id} 未在本次 "
@@ -1039,7 +1399,7 @@ class RunCoordinator:
                          f"{device.id!r}", sim_time, abort=True)
             return
         try:
-            vehicle_id = self.fleet_config.vehicle_for(template.kind)
+            vehicle_id = self._task_vehicle_id(task, template)
             tray_alias = "Cart2_Tray" if vehicle_id == "cart_2" else ""
             execution_id = executor.start(ExecutionRequest(
                 operation=template, task=task, device_id=device.id,
@@ -1163,7 +1523,10 @@ class RunCoordinator:
     def _poll_agv(self, sim_time: float,
                   runtime: Optional[VehicleRuntime] = None) -> None:
         runtime = runtime or self.fleet["agv_1"]
-        if runtime.executor.active:
+        if runtime.executor is None or runtime.executor.active:
+            return
+        # 执行中故障不在本轮范围: 已有活动航线继续由原执行链处理.
+        if not self._device_available(runtime.vehicle_id, sim_time):
             return
         # 任一单元正在本 dock 装卸时, 车辆必须保持停靠.
         for record in self.controllers.values():
@@ -1174,12 +1537,12 @@ class RunCoordinator:
         requests = self._agv_move_requests(sim_time)
         if not requests:
             return
-        if self.fleet_config.dual:
-            requests = [row for row in requests
-                        if self.fleet_config.vehicle_for(row["task"].kind)
-                        == runtime.vehicle_id]
-            if not requests:
-                return
+        # 按任务实际车辆过滤: 改派后的 transport_DE 由 agv_1 服务, 不再
+        # 沿用固定分工的 cart_2.
+        requests = [row for row in requests
+                    if self._task_vehicle_id(row["task"]) == runtime.vehicle_id]
+        if not requests:
+            return
         requests.sort(key=lambda row: (row["priority"],
                                        row["created"], row["uid"]))
         top = requests[0]
@@ -1322,7 +1685,7 @@ class RunCoordinator:
                          destination: str, sim_time: float,
                          runtime: VehicleRuntime) -> bool:
         template = self._operation_or_none(task)
-        expected = (self.fleet_config.vehicle_for(template.kind)
+        expected = (self._task_vehicle_id(task, template)
                     if template is not None else runtime.vehicle_id)
         if expected != runtime.vehicle_id:
             # 记录/实际执行必须一致: 不允许调度选中另一辆车后静默改派.
@@ -1700,12 +2063,14 @@ class RunCoordinator:
                 return False, f"LOAD_HANDOFF_STATE: {rec.state.value}", \
                     evidence
             check = self._tray_check(
-                rec.sim_handle, self._vehicle_adapter_for(template.kind))
+                rec.sim_handle,
+                self._vehicle_adapter_for(template.kind, task))
             evidence["tray_check"] = check
             if not check["ok"]:
                 return False, f"LOAD_NOT_ON_TRAY: {check['detail']}", evidence
         else:
-            expected = self._expected_material_pose(template, unit_id)
+            expected = self._expected_material_pose(template, unit_id,
+                                                    task=task)
             error = math.dist(pose[:3], expected) if pose else float("inf")
             evidence["place_error"] = error
             if rec.state is not MaterialState.RELEASED:
@@ -1719,15 +2084,20 @@ class RunCoordinator:
         return True, f"{task.kind} 交接确认 (UID/类型/位置/物理属性)", evidence
 
     def _expected_material_pose(self, template: OperationTemplate,
-                                unit_id: str) -> tuple[float, float, float]:
+                                unit_id: str,
+                                task: Optional[OperationTask] = None
+                                ) -> tuple[float, float, float]:
         sink = self._sink_spec(template, unit_id)
         if sink.kind == "agv":
             # 放置点跟随实测托盘; 验收必须用同一来源, 否则 AGV 停靠
-            # 偏差会被误报为 PLACE_ERROR.
+            # 偏差会被误报为 PLACE_ERROR. 改派后按任务实际车辆取托盘.
             try:
-                alias = ("Cart2_Tray"
-                         if self.fleet_config.vehicle_for(template.kind)
-                         == "cart_2" else base.ALIASES["agv_tray"])
+                vehicle_id = (self._task_vehicle_id(task, template)
+                              if task is not None
+                              else self.fleet_config.vehicle_for(
+                                  template.kind))
+                alias = ("Cart2_Tray" if vehicle_id == "cart_2"
+                         else base.ALIASES["agv_tray"])
                 tray = self.scene.handle(alias)
                 if int(tray) >= 0:
                     tray_pose = self.sim.getObjectPose(
@@ -1823,7 +2193,7 @@ class RunCoordinator:
             return
         executor = runtime.executor
         task = runtime.route_task
-        if task is None or not executor.active:
+        if executor is None or task is None or not executor.active:
             return
         report = executor.poll(runtime.route_execution_id)
         spec = executor.spec
@@ -1956,7 +2326,8 @@ class RunCoordinator:
                                f"{cfg.AGV_ROUTE_SLIP_TOL}")
             if not self._material_on_tray(
                     task.uid,
-                    self._vehicle_adapter_for(self._operation(task).kind)):
+                    self._vehicle_adapter_for(
+                        self._operation(task).kind, task)):
                 return False, "LOAD_NOT_ON_TRAY_AFTER_TRANSIT"
         return True, "route metrics within limits"
 
@@ -2377,6 +2748,40 @@ class RunCoordinator:
     # 资源
     # ═══════════════════════════════════════════════════════
 
+    def _task_vehicle_id(self, task: OperationTask,
+                         template: Optional[OperationTemplate] = None
+                         ) -> str:
+        """任务实际关联的车辆 ID.
+
+        运输任务优先使用运行时实例的选定设备 (改派后与记录一致); 臂-车
+        交互工序使用其运输前驱实际选定的车辆; 其余回退固定分工.
+        """
+        template = template or self._operation_or_none(task)
+        if template is None:
+            return self.fleet_config.default_vehicle
+        return self._task_vehicle_id_for_instance(task.operation, template)
+
+    def _task_vehicle_id_for_instance(
+            self, instance, template: OperationTemplate) -> str:
+        if template.executor_kind == "agv":
+            return (str(instance.selected_device_id)
+                    or self.fleet_config.vehicle_for(template.kind))
+        if template.source_kind == "agv" or template.sink_kind == "agv":
+            for predecessor_id in self.op_runtime.graph.predecessors(
+                    instance.instance_id):
+                predecessor = self.op_runtime.graph.get(predecessor_id)
+                if predecessor is None or not predecessor.selected_device_id:
+                    continue
+                try:
+                    predecessor_template = self._template(
+                        predecessor.template_id)
+                except Exception:
+                    continue
+                if predecessor_template.executor_kind == "agv":
+                    return str(predecessor.selected_device_id)
+            return self.fleet_config.vehicle_for(template.kind)
+        return self.fleet_config.vehicle_for(template.kind)
+
     def _owner(self, task: OperationTask) -> str:
         template = self._operation_or_none(task)
         if template is not None:
@@ -2386,9 +2791,8 @@ class RunCoordinator:
             if device.kind == "arm":
                 unit_id = device.id.removeprefix("arm_")
                 return f"unit_{unit_id}/task_{task.task_id}"
-            # 运输工序: 资源 owner 使用固定分工的实际车辆, dual 下与
-            # selected_device_id / 执行器 device_id 保持一致.
-            vehicle_id = self.fleet_config.vehicle_for(template.kind)
+            # 运输工序: 资源 owner 使用任务实际车辆, 改派后与选定设备一致.
+            vehicle_id = self._task_vehicle_id(task, template)
             return f"{vehicle_id}/task_{task.task_id}"
         vehicle_id = str(task.device or "")
         if not vehicle_id or vehicle_id == "agv":
@@ -2550,11 +2954,17 @@ class RunCoordinator:
             return False
         return bool(self._tray_check(rec.sim_handle, vehicle)["ok"])
 
-    def _vehicle_adapter_for(self, kind: str):
-        """该工序应使用哪台车的位姿视图（托盘校验用）。"""
-        if self.fleet_config.vehicle_for(kind) == "cart_2":
+    def _vehicle_adapter_for_vehicle(self, vehicle_id: str):
+        if str(vehicle_id) == "cart_2":
             return self.cart2_vehicle
         return self.agv
+
+    def _vehicle_adapter_for(self, kind: str,
+                             task: Optional[OperationTask] = None):
+        """该工序/任务应使用哪台车的位姿视图（托盘校验用）."""
+        vehicle_id = (self._task_vehicle_id(task) if task is not None
+                      else self.fleet_config.vehicle_for(kind))
+        return self._vehicle_adapter_for_vehicle(vehicle_id)
 
     def _tray_check(self, handle: int, vehicle=None) -> dict:
         try:
@@ -2698,6 +3108,12 @@ class RunCoordinator:
             "priority_detail": priority_detail,
             "scheduler_ok": scheduler_ok,
             "scheduler_detail": scheduler_detail,
+            "device_state_policy_version":
+                spec.DEVICE_STATE_POLICY_VERSION,
+            "reassignment_policy_version":
+                spec.REASSIGNMENT_POLICY_VERSION,
+            "reassignments": len(self.schedule_reassignments),
+            "reassign_refusals": len(self.schedule_reassign_refusals),
             "injected": list(self.injected),
             "batch": dict(self._batch),
             "batch_input_version": spec.BATCH_INPUT_VERSION,
@@ -2874,8 +3290,16 @@ class RunCoordinator:
             "dispatch_decisions": list(self.dispatch_decisions),
             "scheduler": {
                 "policy_version": SCHEDULER_POLICY_VERSION,
+                "device_state_policy_version":
+                    spec.DEVICE_STATE_POLICY_VERSION,
+                "reassignment_policy_version":
+                    spec.REASSIGNMENT_POLICY_VERSION,
                 "decisions": list(self.schedule_decisions),
                 "waits": list(self.schedule_waits),
+                "reassignments": list(self.schedule_reassignments),
+                "reassign_refusals":
+                    list(self.schedule_reassign_refusals),
+                "device_states": self.device_states.as_dict(),
             },
             "injected": list(self.injected),
             "spawned": list(self.spawned),

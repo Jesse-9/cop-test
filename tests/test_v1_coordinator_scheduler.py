@@ -11,11 +11,16 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from flexible_factory.application.coordinator import RunCoordinator
 from flexible_factory.domain.materials import ItemType, MaterialRegistry
+from flexible_factory.domain.metrics import recompute_order_metrics
+from flexible_factory.domain.scheduling import DeviceStateRegistry
 from flexible_factory.simulation.execution import (ExecutionReport,
                                                    ExecutionState)
 from flexible_factory.simulation.layout import default_layout
+from flexible_factory.simulation.transport_fleet import VehicleRuntime
 
 
 class _Sim:
@@ -168,7 +173,8 @@ class _StubAgvExecutor:
     execution_id = ""
 
 
-def _coordinator() -> RunCoordinator:
+def _coordinator(*, fleet_mode: str = "single",
+                 device_states=None) -> RunCoordinator:
     comp = {
         "materials": _Materials(),
         "flow": MaterialRegistry(),
@@ -179,7 +185,9 @@ def _coordinator() -> RunCoordinator:
         "conveyor": None,
     }
     coordinator = RunCoordinator(_Sim(), _Scene(), comp,
-                                    scenario="full_flow")
+                                    scenario="full_flow",
+                                    fleet_mode=fleet_mode,
+                                    device_states=device_states)
     coordinator.arm_executors = {
         f"arm_{unit_id}": _StubArm(unit_id) for unit_id in "ABCDE"}
     coordinator.agv_executor = _StubAgvExecutor()
@@ -187,6 +195,27 @@ def _coordinator() -> RunCoordinator:
         lambda task, controller, unit_id: (True, "dry-run verified", {})
     coordinator._batch = {"RAW_A": 1}
     return coordinator
+
+
+def _dual_coordinator(monkeypatch) -> RunCoordinator:
+    monkeypatch.setattr(
+        "flexible_factory.application.coordinator.build_cart2_runtime",
+        lambda sim, **kwargs: VehicleRuntime("cart_2", None, at_dock="D"))
+    coordinator = _coordinator(fleet_mode="dual")
+    coordinator._vehicle_at_dock = lambda dock, vehicle_id: True
+    return coordinator
+
+
+def _transport_ready(coordinator: RunCoordinator) -> tuple:
+    """生成 RAW_D 并把 D 工序提交, 使 transport_DE 成为唯一 ready 工序."""
+    coordinator._spawn_source("s2d", 0.0)
+    coordinator.flow.process(1, "D", 0.0)
+    coordinator.flow.occupy(1, "agv", 0.0)
+    source = coordinator.op_runtime.instance("run0001:1:bracket_process")
+    coordinator.op_runtime.mark_started(source.instance_id, 0.0)
+    coordinator.op_runtime.commit_success(
+        source.instance_id, output_uids=[1], sim_time=0.0)
+    return coordinator.op_runtime.instance("run0001:1:transport_DE")
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -240,6 +269,243 @@ def test_missing_material_defers_without_claiming_ready_instance():
     assert coordinator.schedule_waits[0]["defer_reason"] == \
         "NO_FEASIBLE_CANDIDATE"
     assert instance.state.value == "PENDING"
+
+
+def test_device_state_fault_blocks_dispatch_then_recovers():
+    coordinator = _coordinator()
+    coordinator.set_device_state(
+        "arm_A", "FAULTED", source="fault_injection",
+        reason="focused fault", sim_time=0.0)
+    coordinator._spawn_source("s1a", 0.0)
+
+    coordinator._dispatch_ready(0.0)
+    assert coordinator.queue.get("a_conveyor_uid1") is None
+    assert coordinator.schedule_waits[-1]["defer_reason"] == \
+        "NO_FEASIBLE_CANDIDATE"
+    reasons = coordinator.schedule_waits[-1]["candidates"][0]["reasons"]
+    assert any(reason.startswith("DEVICE_STATE_FAULTED")
+               for reason in reasons)
+
+    coordinator.set_device_state(
+        "arm_A", "AVAILABLE", source="operator",
+        reason="operator confirmed", sim_time=1.0)
+    coordinator._dispatch_ready(1.0)
+    task = coordinator.queue.get("a_conveyor_uid1")
+    assert task is not None
+    assert task.operation.selected_device_id == "arm_A"
+    states = [event for event in coordinator.events
+              if event["kind"] == "DEVICE_STATE"]
+    assert [event["detail"]["state"] for event in states] == [
+        "FAULTED", "AVAILABLE"]
+    assert states[1]["detail"]["source"] == "operator"
+
+
+def test_injected_registry_missing_state_blocks_dispatch():
+    """注入的空 registry 保持未知状态, 不被启动基线自动补成可接单."""
+    coordinator = _coordinator(device_states=DeviceStateRegistry())
+    coordinator._spawn_source("s1a", 0.0)
+    coordinator._dispatch_ready(0.0)
+    assert coordinator.queue.get("a_conveyor_uid1") is None
+    assert coordinator.schedule_waits[-1]["defer_reason"] == \
+        "NO_FEASIBLE_CANDIDATE"
+    reasons = coordinator.schedule_waits[-1]["candidates"][0]["reasons"]
+    assert "DEVICE_STATE_UNKNOWN" in reasons
+
+
+def test_unavailable_selected_transport_is_revoked_and_reselected(
+        monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+
+    coordinator._dispatch_ready(0.0)
+    task = coordinator.queue.get("transport_de_uid1")
+    assert task is not None
+    assert instance.selected_device_id == "cart_2"
+    assert task.operation.selected_device_id == "cart_2"
+    assert not coordinator.schedule_reassignments
+
+    coordinator.set_device_state(
+        "cart_2", "FAULTED", source="fault_injection",
+        reason="cart_2 unavailable before transport_DE", sim_time=1.0)
+    coordinator._dispatch_ready(1.0)
+
+    assert instance.state.value == "PENDING"
+    assert instance.attempts == 0
+    assert instance.selected_device_id == "agv_1"
+    new_task = coordinator.queue.get("transport_de_uid1")
+    assert new_task is not None
+    assert new_task.operation.selected_device_id == "agv_1"
+    assert len(coordinator.queue.all()) == 1
+    assert coordinator.queue.withdrawals[0]["task_id"] == \
+        "transport_de_uid1"
+
+    assert len(coordinator.schedule_reassignments) == 1
+    record = coordinator.schedule_reassignments[0]
+    assert record["old_device_id"] == "cart_2"
+    assert record["new_device_id"] == "agv_1"
+    assert record["reason"] == "DEVICE_STATE_FAULTED"
+    assert record["resource_owner"] == "cart_2/task_transport_de_uid1"
+    assert record["attempts"] == 0
+    assert record["fault_evidence"]["state"] == "FAULTED"
+    assert record["revoke_result"] == "REVOKED"
+    event = next(row for row in coordinator.events
+                 if row["kind"] == "SCHEDULE_REASSIGN")
+    assert event["device"] == "agv_1"
+    assert event["detail"]["old_device_id"] == "cart_2"
+
+    metrics = recompute_order_metrics(coordinator.events)
+    assert metrics["dispatch"]["reassignment_count"] == 1
+    assert metrics["dispatch"]["reassignment_reasons"] == {
+        "DEVICE_STATE_FAULTED": 1}
+
+    # 重复 tick 不再撤销/重派已选 agv_1 的实例.
+    coordinator._dispatch_ready(2.0)
+    assert len(coordinator.schedule_reassignments) == 1
+    assert instance.selected_device_id == "agv_1"
+
+
+def test_downstream_arm_uses_reassigned_transport_vehicle(monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+    coordinator._dispatch_ready(0.0)
+    coordinator.set_device_state(
+        "cart_2", "FAULTED", source="fault_injection",
+        reason="cart_2 unavailable", sim_time=1.0)
+    coordinator._dispatch_ready(1.0)
+    assert instance.selected_device_id == "agv_1"
+
+    d_template = coordinator._template("bracket_process")
+    d_instance = coordinator.op_runtime.instance(
+        "run0001:1:bracket_process")
+    assert coordinator._task_vehicle_id_for_instance(
+        d_instance, d_template) == "cart_2"
+
+    coordinator.op_runtime.mark_started(instance.instance_id, 2.0)
+    coordinator.op_runtime.commit_success(
+        instance.instance_id, output_uids=[1], sim_time=2.1)
+    e_instance = coordinator.op_runtime.instance("run0001:1:bracket_to_E")
+    e_template = coordinator._template("bracket_to_E")
+    assert coordinator._task_vehicle_id_for_instance(
+        e_instance, e_template) == "agv_1"
+
+
+def test_fixed_vehicle_unavailable_before_first_selection_falls_back(
+        monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+    coordinator.set_device_state(
+        "cart_2", "FAULTED", source="fault_injection",
+        reason="cart_2 unavailable at start", sim_time=0.0)
+    coordinator._dispatch_ready(0.0)
+
+    assert instance.selected_device_id == "agv_1"
+    assert instance.attempts == 0
+    assert coordinator.queue.get("transport_de_uid1") is not None
+    assert not coordinator.queue.withdrawals
+    assert len(coordinator.schedule_reassignments) == 1
+    record = coordinator.schedule_reassignments[0]
+    assert record["old_device_id"] == "cart_2"
+    assert record["new_device_id"] == "agv_1"
+    assert record["revoke_result"] == "NO_PRIOR_SELECTION"
+    assert record["reason"] == "DEVICE_STATE_FAULTED"
+    assert record["resource_owner"] == ""
+    assert record["attempts"] == 0
+
+
+def test_reassignment_refuses_when_resources_are_held(monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+    coordinator._dispatch_ready(0.0)
+    task = coordinator.queue.get("transport_de_uid1")
+    owner = coordinator._owner(task)
+    coordinator.resources.acquire(
+        "dock_D", owner, task.task_id, 0.0, "test hold")
+
+    coordinator.set_device_state(
+        "cart_2", "FAULTED", source="fault_injection",
+        reason="cart_2 unavailable", sim_time=1.0)
+    coordinator._dispatch_ready(1.0)
+
+    assert instance.selected_device_id == "cart_2"
+    assert coordinator.queue.get("transport_de_uid1") is not None
+    assert not coordinator.schedule_reassignments
+    assert len(coordinator.schedule_reassign_refusals) == 1
+    refusal = coordinator.schedule_reassign_refusals[0]
+    assert refusal["refusal_reason"].startswith("RESOURCES_HELD")
+    assert refusal["old_device_id"] == "cart_2"
+    event = next(row for row in coordinator.events
+                 if row["kind"] == "SCHEDULE_REASSIGN_REFUSED")
+    assert event["detail"]["refusal_reason"].startswith("RESOURCES_HELD")
+
+
+def test_running_operation_is_never_reassigned(monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+    coordinator._dispatch_ready(0.0)
+    coordinator.op_runtime.mark_started(instance.instance_id, 0.5)
+
+    coordinator.set_device_state(
+        "cart_2", "FAULTED", source="fault_injection",
+        reason="cart_2 unavailable", sim_time=1.0)
+    coordinator._dispatch_ready(1.0)
+
+    assert instance.state.value == "RUNNING"
+    assert instance.selected_device_id == "cart_2"
+    assert not coordinator.schedule_reassignments
+    assert not coordinator.schedule_reassign_refusals
+
+
+def test_reassignment_without_feasible_alternative_waits_observably(
+        monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+    coordinator._dispatch_ready(0.0)
+    assert instance.selected_device_id == "cart_2"
+
+    coordinator.set_device_state(
+        "cart_2", "FAULTED", source="fault_injection",
+        reason="cart_2 unavailable", sim_time=1.0)
+    coordinator.set_device_state(
+        "agv_1", "OFFLINE", source="fault_injection",
+        reason="agv_1 offline", sim_time=1.0)
+    coordinator._dispatch_ready(1.0)
+
+    assert instance.state.value == "PENDING"
+    assert instance.selected_device_id == ""
+    assert instance.dispatched is False
+    assert instance.attempts == 0
+    assert coordinator.queue.get("transport_de_uid1") is None
+    assert len(coordinator.schedule_reassignments) == 1
+    record = coordinator.schedule_reassignments[0]
+    assert record["new_device_id"] == ""
+    assert record["defer_reason"] == "NO_FEASIBLE_CANDIDATE"
+    assert instance.state.terminal is False
+    assert any(row["kind"] == "SCHEDULE_WAIT"
+               and row["detail"]["reason"] == "NO_FEASIBLE_CANDIDATE"
+               for row in coordinator.events)
+
+    # 备选恢复后按 recipe 全候选重选, 不改写为失败/成功.
+    coordinator.set_device_state(
+        "agv_1", "AVAILABLE", source="operator",
+        reason="operator confirmed", sim_time=2.0)
+    coordinator._dispatch_ready(2.0)
+    assert instance.selected_device_id == "agv_1"
+    assert coordinator.queue.get("transport_de_uid1") is not None
+
+
+def test_set_device_state_rejects_unknown_device():
+    coordinator = _coordinator()
+    with pytest.raises(Exception, match="未知设备"):
+        coordinator.set_device_state(
+            "arm_missing", "FAULTED", sim_time=0.0)
+
+
+def test_normal_dual_dispatch_keeps_transport_de_on_cart2(monkeypatch):
+    coordinator = _dual_coordinator(monkeypatch)
+    instance = _transport_ready(coordinator)
+    coordinator._dispatch_ready(0.0)
+    assert instance.selected_device_id == "cart_2"
+    assert not coordinator.schedule_reassignments
 
 
 # ═══════════════════════════════════════════════════════════════

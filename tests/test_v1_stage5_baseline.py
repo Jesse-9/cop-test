@@ -19,8 +19,10 @@ from pathlib import Path
 
 from flexible_factory.domain.fleet_policy import FleetConfig
 from flexible_factory.domain.metrics import recompute_order_metrics
-from flexible_factory.domain.scheduling import (DeviceView, MaterialView,
-                                                OperationView,
+from flexible_factory.domain.scheduling import (DEVICE_STATE_AVAILABLE,
+                                                DEVICE_STATE_FAULTED,
+                                                DeviceState, DeviceView,
+                                                MaterialView, OperationView,
                                                 SchedulingSnapshot,
                                                 plan_ready)
 
@@ -58,12 +60,21 @@ def _agv1() -> DeviceView:
         zones=("agv",), bound=True)
 
 
-def _snapshot(operations, devices, *, verified=()) -> SchedulingSnapshot:
+def _snapshot(operations, devices, *, verified=(),
+              states=None) -> SchedulingSnapshot:
+    devices = tuple(devices)
+    if states is None:
+        states = {
+            device.device_id: DeviceState(
+                device_id=device.device_id, state=DEVICE_STATE_AVAILABLE,
+                source="static_catalog", observed_sim_time=0.0)
+            for device in devices}
     return SchedulingSnapshot(
         sim_time=10.0, operations=tuple(operations),
-        devices=tuple(devices),
+        devices=devices,
         materials=(MaterialView(2, "PART_DE", "agv"),),
         free_zones={"agv": False},
+        device_states=dict(states),
         verified_pairs=frozenset(verified),
         vehicle_at_dock={"agv_1": "D", "cart_2": "D"},
         vehicle_dock_settled={"agv_1": True, "cart_2": True})
@@ -112,6 +123,28 @@ def test_recipe_full_candidate_set_can_fall_back_to_verified_agv1():
     assert decision.candidates[0].accepted
     assert decision.candidates[1].device_id == "cart_2"
     assert decision.candidates[1].reasons == ("DEVICE_NOT_BOUND",)
+
+
+def test_cart2_faulted_state_selects_verified_agv1_when_reassigned():
+    """WP2/WP3: 故障状态 (而非 bound=False) 阻止 cart_2, 全候选可选 agv_1."""
+    states = {
+        "agv_1": DeviceState(
+            "agv_1", DEVICE_STATE_AVAILABLE, "static_catalog", 0.0),
+        "cart_2": DeviceState(
+            "cart_2", DEVICE_STATE_FAULTED, "fault_injection", 0.0,
+            reason="cart_2 unavailable before transport_DE"),
+    }
+    result = plan_ready(_snapshot(
+        [_transport_de(candidates=("agv_1", "cart_2"),
+                       vehicle_id="agv_1")],
+        [_agv1(), _cart2()],
+        states=states,
+        verified=FleetConfig(mode="dual").verified_pairs()))
+    decision = result.decisions[0]
+    assert decision.selected_device_id == "agv_1"
+    assert decision.candidates[0].accepted
+    assert any(reason.startswith("DEVICE_STATE_FAULTED")
+               for reason in decision.candidates[1].reasons)
 
 
 def test_single_fleet_baseline_uses_agv1_for_transport_de():
