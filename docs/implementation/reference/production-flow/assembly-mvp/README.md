@@ -66,7 +66,7 @@ docs/scene_artifacts/experiments/assembly-mvp/
 构建（需要 CoppeliaSim + ZMQ；先确认当前会话没有未保存的 GUI 改动）：
 
 ```powershell
-flexible-factory build `
+uv run flexible-factory build `
   --parent docs/scene_artifacts/stage3/L2_MIRROR/v008_20261029_112305 `
   --profile assembly_mvp `
   --artifact-root docs/scene_artifacts/experiments/assembly-mvp `
@@ -76,16 +76,16 @@ flexible-factory build `
 订单（纯校验不需要 CoppeliaSim）：
 
 ```powershell
-flexible-factory order validate --file docs/implementation/reference/production-flow/assembly-mvp/order_compressor.json --db var/catalog/catalog.db
-flexible-factory order create   --file docs/implementation/reference/production-flow/assembly-mvp/order_compressor.json --source fixture --db var/catalog/catalog.db
-flexible-factory order preview  --order-id mvp-compressor-001 --version 1 --db var/catalog/catalog.db
+uv run flexible-factory order validate --file docs/implementation/reference/production-flow/assembly-mvp/order_compressor.json --db var/catalog/catalog.db
+uv run flexible-factory order create   --file docs/implementation/reference/production-flow/assembly-mvp/order_compressor.json --source fixture --db var/catalog/catalog.db
+uv run flexible-factory order preview  --order-id mvp-compressor-001 --version 1 --db var/catalog/catalog.db
 ```
 
 运行（`--artifact-root` 必须指向实验工件根；每次 `order start` 都重新加载
 工件，因此上一笔的输入/成品不会复用）：
 
 ```powershell
-flexible-factory order start --order-id mvp-compressor-001 --version 1 `
+uv run flexible-factory order start --order-id mvp-compressor-001 --version 1 `
   --artifact-id current `
   --artifact-root docs/scene_artifacts/experiments/assembly-mvp `
   --time 300 --run-records on

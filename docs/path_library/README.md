@@ -42,21 +42,21 @@ docs/path_library/<scene-slug>/<phase-slug>/<path-id>.json
 
 ```text
 # 默认 CACHE_THEN_PLAN: 首次运行在线规划并写回, 之后命中回放
-flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+uv run flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
   --scenario full_flow --run-records off --out-dir docs/implementation/runs
 
 # 只生成缓存 (不改执行参数)
-flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+uv run flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
   --scenario full_flow --path-reuse PLAN_ONLY \
   --path-library-root docs/path_library --run-records off
 
 # 固定动作回归: 只回放
-flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+uv run flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
   --scenario full_flow --path-reuse CACHE_ONLY \
   --path-library-root docs/path_library --run-records off
 
 # 关闭路径复用
-flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
+uv run flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
   --scenario full_flow --path-reuse off
 ```
 

@@ -5,7 +5,7 @@ tags:
   - 类别/案例
   - 难度/中级
 created: 2026-11-10
-updated: 2026-11-29
+updated: 2026-12-10
 status: published
 ---
 
@@ -13,6 +13,10 @@ status: published
 
 本文逐项说明 `flexible-factory` 命令、选项、默认值和可选值。常见业务流程、
 CoppeliaSim 准备和运行产物说明见[项目使用指南](USAGE.md)。
+
+命令在仓库根目录执行。项目 CLI 由 `uv sync` 安装到 `.venv`，不在系统
+PATH；未激活 `.venv` 时用 `uv run flexible-factory ...` 执行，已激活时可直接
+执行。下文示例为简洁省略 `uv run` 前缀。
 
 参数定义以 [`src/flexible_factory/cli.py`](../../../src/flexible_factory/cli.py)
 中的 `build_parser()` 为准；动态选项的值以对应实现为准。运行中的 `--help`

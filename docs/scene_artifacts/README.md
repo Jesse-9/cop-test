@@ -75,7 +75,7 @@ experiments/assembly-mvp/v1/
   启动前只读校验会拒绝；不覆盖该历史版本。
 - 命令：
 
-      flexible-factory build \
+      uv run flexible-factory build \
         --parent docs/scene_artifacts/stage3/L2_MIRROR/v008_20261029_112305 \
         --profile assembly_mvp \
         --artifact-root docs/scene_artifacts/experiments/assembly-mvp \

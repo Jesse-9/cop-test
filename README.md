@@ -25,9 +25,12 @@ snake_case 包名；核心类使用 `RunCoordinator`/`OperationTask`/
 ## 快速开始
 
     uv sync
-    flexible-factory load
-    flexible-factory validate      # 可选诊断; run 仍会在启动点全量校验
-    flexible-factory run --scenario full_flow --time 700
+    uv run flexible-factory load
+    uv run flexible-factory validate      # 可选诊断; run 仍会在启动点全量校验
+    uv run flexible-factory run --scenario full_flow --time 700
+
+项目 CLI 只安装到仓库内 `.venv`，不在系统 PATH；命令在仓库根目录通过
+`uv run flexible-factory ...` 执行，或先激活 `.venv` 后直接运行。
 
 `load` 只加载 `docs/scene_artifacts/v1/current.json` 指向的 v1 场景包，
 不会隐式构建或清场。`run` 先取得运行锁并执行只读校验；校验失败拒绝启动。
