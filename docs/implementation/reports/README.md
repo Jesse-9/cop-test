@@ -3,7 +3,7 @@ title: 实施报告归档索引
 type: index
 status: current
 created: 2026-11-25
-updated: 2026-11-30
+updated: 2026-12-08
 ---
 
 # 实施报告归档索引
@@ -38,7 +38,8 @@ updated: 2026-11-30
 | [阶段 4 能力调度](production-flow/v1-stage-04-capability-scheduling.md) | 产品变体与能力匹配调度 |
 | [混线灵活性示范](production-flow/v1-mixed-production-flexibility-demo.md) | 有限批次配比 |
 | [Neo4j 装配 MVP](production-flow/v1-neo4j-assembly-mixed-line-mvp.md) | 图谱驱动混线装配实验 |
-| [阶段 5 业务用例与基线](production-flow/v1-stage-05-finite-recovery.md) | WP0/WP1 离线基线；WP2/WP3/WP6 未实施；WP4/WP5 异常恢复规划已移除 |
+| [阶段 5 业务用例与基线](production-flow/v1-stage-05-finite-recovery.md) | 2026-11-24 时点：WP0/WP1 离线基线；WP2/WP3/WP6 未实施；WP4/WP5 异常恢复规划已移除 |
+| [阶段 5 设备状态与未启动工序改派](production-flow/v1-stage-05-device-state-reassignment.md) | WP2/WP3 纯逻辑实现 + WP3 focused AGV 工序仿真 + single full_flow 对照；WP6 未实施 |
 
 ## 订单编排
 
@@ -58,6 +59,7 @@ updated: 2026-11-30
 
 | 报告 | 范围 |
 |---|---|
+| [工序组合列举与仿真录像](simulation/v1-process-combination-recordings.md) | 15 个组合、12 种工序、运行记录页与真实仿真录像 |
 | [仿真模块代码优化](simulation/v1-simulation-code-optimization.md) | 控制器/runtime/规划器维护 |
 | [规划检查复用](simulation/v1-simulation-code-optimization-performance.md) | P3 5.3 固定 A 臂 `PLACING` 段重复构型检查复用 |
 | [运动规划性能](simulation/v1-motion-planning-performance.md) | P0 计时与 P1 路径回放 |

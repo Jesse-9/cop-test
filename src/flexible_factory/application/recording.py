@@ -245,10 +245,12 @@ class SimulationRecorder:
         try:
             sim_time = float(self.sim.getSimulationTime())
             if self._next_t is None:
-                self._next_t = sim_time + self.options.sample_dt
-                return
+                # Even a one-step logical assembly must produce a video frame.
+                self._next_t = sim_time
             if sim_time < self._next_t - 1e-9:
                 return
+            # Render after coordinator mutations, only at actual sample slots.
+            self.sim.handleVisionSensor(self._sensor)
             image, resolution = self.sim.getVisionSensorImg(self._sensor)
             if [int(v) for v in resolution] != [self.options.width,
                                                 self.options.height]:
@@ -373,7 +375,7 @@ class SimulationRecorder:
     def _create_camera(self) -> int:
         position, target, fov = camera_view(self.layout)
         sensor = int(self.sim.createVisionSensor(
-            2 | 4, [self.options.width, self.options.height, 0, 0],
+            1 | 2 | 4, [self.options.width, self.options.height, 0, 0],
             [0.01, 30.0, math.radians(fov), 0.01, 0, 0,
              0.5, 0.5, 0.5, 0, 0]))
         self.sim.setObjectAlias(sensor, "RecordingCamera")

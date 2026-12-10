@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Optional, TYPE_CHECKING
 
 from .. import spec
@@ -93,10 +94,27 @@ def _start_video(sim, command: "OrderRunCommand",
         return None
     recorder = make_recorder(
         sim, command.run_id, options,
-        layout=getattr(scene, "flow_layout", None), logger=logger)
+        layout=recording_layout(command, scene), logger=logger)
     if recorder is not None:
         recorder.start()
     return recorder
+
+
+def recording_layout(command: "OrderRunCommand", scene):
+    """Focus direct-input MVP recordings on their otherwise off-screen islands."""
+    layout = getattr(scene, "flow_layout", None)
+    if command.scene_profile != "assembly_mvp":
+        return layout
+    from ..simulation.assembly_mvp_scene import ISLANDS, ZONES
+    zones = [ZONES.get(row.zone) for row in command.order.inputs]
+    if not zones or not all(zones):
+        return layout
+    islands = [ISLANDS[zone["island"]] for zone in zones]
+    return SimpleNamespace(floor_rect=(
+        min(row["center"][0] - row["size"][0] / 2 for row in islands),
+        min(row["center"][1] - row["size"][1] / 2 for row in islands),
+        max(row["center"][0] + row["size"][0] / 2 for row in islands),
+        max(row["center"][1] + row["size"][1] / 2 for row in islands)))
 
 
 def make_order_runner(config: OrderRunnerConfig,

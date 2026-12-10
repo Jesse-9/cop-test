@@ -65,7 +65,7 @@ FLEET_POLICY_VERSION = "v1_fleet_20261119"
 BATCH_INPUT_VERSION = "v1_batch_20261105"
 # 运行录像版本; 只随抽帧/编码/元数据语义变化递增. 录制是运行旁路,
 # 不写入场景工件、订单版本或 DAG digest.
-RECORDING_VERSION = "v1_recording_20261124"
+RECORDING_VERSION = "v1_recording_20261209"
 AGV_ROUTE_VERSION = "v1_agv_route_20261103"
 MATERIAL_MODEL_VERSION = "v1_materials_20261103"
 METRICS_VERSION = "v1_metrics_20261103"

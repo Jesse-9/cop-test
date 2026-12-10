@@ -19,7 +19,10 @@ def _records():
     if not root.is_dir():
         return []
     records = []
-    for path in sorted(root.rglob("*.json")):
+    # These are the committed five-arm PLACING fixtures. Normal real runs also
+    # write other phases here; their multi-goal digests cannot be reconstructed
+    # with the single "place" Goal used below.
+    for path in sorted(root.rglob("PLACING_place/*.json")):
         records.append((path, PathRecord.from_dict(
             json.loads(path.read_text(encoding="utf-8")))))
     return records

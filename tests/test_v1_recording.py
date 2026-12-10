@@ -29,13 +29,19 @@ class FakeSim:
         self.sensor = None
         self.removed: list[int] = []
         self.images = 0
+        self.renders = 0
 
     def getSimulationTime(self) -> float:
         return self.time
 
     def createVisionSensor(self, options, ints, floats) -> int:
+        assert options & 1  # explicit handling: no render on unsampled steps
         self.sensor = 42
         return 42
+
+    def handleVisionSensor(self, handle):
+        assert handle == self.sensor
+        self.renders += 1
 
     def setObjectAlias(self, handle, alias) -> None:
         self.alias = alias
@@ -129,8 +135,11 @@ def test_recorder_captures_on_schedule_and_closes(tmp_path):
     assert recorder is not None and recorder.start() is True
     assert sim.sensor == 42 and sim.alias == "RecordingCamera"
 
-    recorder.capture_if_due()          # 首次调用只排定下一帧
-    assert recorder.meta()["frames"] == 0
+    recorder.capture_if_due()          # 首次立即采样, 包括仅一步的逻辑工序
+    assert recorder.meta()["frames"] == 1
+    sim.time = 5.01
+    recorder.capture_if_due()
+    assert sim.renders == 1  # unsampled steps must not render
     sim.time = 5.15
     recorder.capture_if_due()
     sim.time = 5.35                    # 跳过 5.25 槽位, 用当前帧补齐
@@ -138,12 +147,43 @@ def test_recorder_captures_on_schedule_and_closes(tmp_path):
     meta = recorder.close()
 
     assert meta["status"] == "ok"
-    assert meta["frames"] == 3
+    assert meta["frames"] == 4
     assert meta["duplicated_frames"] == 1
-    assert meta["sim_seconds"] == pytest.approx(0.2)
+    assert sim.renders == 3  # duplicated frames reuse the same render
+    assert meta["sim_seconds"] == pytest.approx(0.35)
     assert sim.removed == [42]
     saved = json.loads(recorder.meta_path.read_text(encoding="utf-8"))
-    assert saved["status"] == "ok" and saved["frames"] == 3
+    assert saved["status"] == "ok" and saved["frames"] == 4
+
+
+def test_one_step_assembly_produces_a_frame(tmp_path):
+    sim = FakeSim(16, 16)
+    recorder = make_recorder(sim, "one-step", _options(tmp_path),
+                             encoder_factory=FakeEncoder)
+    recorder.start()
+    sim.time += 0.05
+    recorder.capture_if_due()
+    meta = recorder.close()
+    assert meta["status"] == "ok"
+    assert meta["frames"] == 1
+
+
+def test_direct_mvp_camera_focuses_the_relevant_island():
+    from flexible_factory.application.order_runner import recording_layout
+    from flexible_factory.domain.default_process import default_catalog
+    from flexible_factory.domain.order_variants import find_order_variant, materialize_variant
+    catalog = default_catalog()
+    scene = SimpleNamespace(flow_layout=object())
+    for name, sign in (("mvp_compressor_pair", 1), ("mvp_flange_pair", -1)):
+        order = materialize_variant(find_order_variant(catalog, name), catalog, order_id=name)
+        command = SimpleNamespace(scene_profile="assembly_mvp", order=order)
+        layout = recording_layout(command, scene)
+        position, target, _ = camera_view(layout)
+        assert target[0] < -2
+        assert target[1] * sign > 1
+        assert position[2] >= 2.4
+    command = SimpleNamespace(scene_profile="full_flow")
+    assert recording_layout(command, scene) is scene.flow_layout
 
 
 def test_recorder_marks_partial_when_run_aborts(tmp_path):
