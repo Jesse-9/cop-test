@@ -245,6 +245,9 @@ export interface VersionMeta {
 }
 
 export interface RunMeta {
+  variant_id?: string;
+  template_ids?: string[];
+  target?: OrderTarget;
   run_id: string;
   order_id: string;
   order_version: number;

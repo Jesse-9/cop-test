@@ -726,6 +726,7 @@ export const api = {
     request<{ runs: RunMeta[] }>(
       `/orders/${encodeURIComponent(orderId)}/runs?limit=${limit}`,
     ),
+  listRuns: (limit = 200) => request<{ runs: RunMeta[] }>(`/runs?limit=${limit}`),
   getRun: (runId: string) =>
     request<{ run: RunDetail }>(`/runs/${encodeURIComponent(runId)}`),
   getRunNodes: (runId: string) =>

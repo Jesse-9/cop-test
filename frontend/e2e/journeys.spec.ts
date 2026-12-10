@@ -5,6 +5,17 @@ test.beforeEach(async ({ page }) => {
   await installMocks(page);
 });
 
+test("运行记录：显示组合与录像并支持筛选", async ({ page }) => {
+  await page.goto("/runs");
+  await expect(page.getByRole("heading", { name: "运行记录", exact: true })).toBeVisible();
+  await expect(page.getByText("final_direct_kit", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "播放录像" })).toHaveAttribute("href", "/runs/run-1#recording");
+  await page.getByLabel("仅显示有录像的运行").check();
+  await expect(page.getByText("1 / 2 条记录")).toBeVisible();
+  await page.getByRole("searchbox", { name: "搜索运行" }).fill("missing");
+  await expect(page.getByText("没有匹配的运行记录")).toBeVisible();
+});
+
 test("订单列表：加载真实摘要响应（不含 versions）", async ({ page }) => {
   await page.goto("/orders");
   await expect(

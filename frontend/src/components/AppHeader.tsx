@@ -6,6 +6,7 @@ const NAV_ITEMS = [
   { to: "/orders", label: "订单列表" },
   { to: "/orders/new", label: "新建订单" },
   { to: "/planner", label: "自主规划" },
+  { to: "/runs", label: "运行记录" },
 ];
 
 export function AppHeader({ health }: { health: HealthSnapshot }) {

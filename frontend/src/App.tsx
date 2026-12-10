@@ -6,6 +6,7 @@ import { OrderEditorPage } from "./pages/OrderEditorPage";
 import { OrdersPage } from "./pages/OrdersPage";
 import { PlannerPage } from "./pages/PlannerPage";
 import { RunPage } from "./pages/RunPage";
+import { RunsPage } from "./pages/RunsPage";
 
 function NotFoundPage() {
   return (
@@ -35,6 +36,7 @@ export function App() {
           <Route path="/orders/:orderId/edit" element={<OrderEditorPage />} />
           <Route path="/planner" element={<PlannerPage />} />
           <Route path="/runs/:runId" element={<RunPage />} />
+          <Route path="/runs" element={<RunsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

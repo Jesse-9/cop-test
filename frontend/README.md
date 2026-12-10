@@ -43,7 +43,7 @@ npm run preview
 ```
 
 `dist/` 是静态产物。部署时需把 `/api` 反向代理到订单 API，并为
-`/orders/:id`、`/planner`、`/runs/:runId` 配置 SPA fallback 到
+`/orders/:id`、`/planner`、`/runs`、`/runs/:runId` 配置 SPA fallback 到
 `index.html`。`VITE_API_BASE_URL` 可在构建时覆盖 API 基址（默认 `/api`）。
 
 ## 测试
@@ -101,6 +101,7 @@ RUN_ID=<run_id> node e2e/real_acceptance.mjs verify  # 刷新前后状态恢复�
 | `/orders/:orderId/edit` | 从当前版本创建新版本 |
 | `/planner` | 目标/投料/约束表单、候选与 explain、保存草稿 |
 | `/runs/:runId` | 只读运行快照、节点表、失败详情、事件时间线、受控停止请求 |
+| `/runs` | 跨订单运行记录、工序组合、目标、状态、录像筛选与播放入口（每 10 秒刷新最近 200 条） |
 
 ## 边界
 

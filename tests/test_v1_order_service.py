@@ -473,6 +473,10 @@ def test_http_api_contract_and_run_query(database):
         status, payload = _request(
             server.base_url, "GET", f"/api/runs/{run_id}/nodes")
         assert status == 200 and payload["nodes"]
+        status, payload = _request(server.base_url, "GET", "/api/runs?limit=1")
+        assert status == 200 and len(payload["runs"]) == 1
+        assert payload["runs"][0]["template_ids"]
+        assert payload["runs"][0]["target"]["item_type"] == "FINAL"
         status, payload = _request(
             server.base_url, "GET", f"/api/runs/{run_id}/events")
         assert status == 200

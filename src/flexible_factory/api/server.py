@@ -134,6 +134,9 @@ class OrderApiHandler(BaseHTTPRequestHandler):
         if parts == ["fleet"] and method == "GET":
             artifact = (query.get("artifact_id") or [""])[0]
             return {"fleet": self.service.fleet_status(artifact)}
+        if parts == ["runs"] and method == "GET":
+            return {"runs": self.service.list_runs(
+                limit=_int_query(query, "limit", 100))}
         if parts == ["planner", "plan"] and method == "POST":
             plan = self._planner_call(
                 lambda: self.service.plan(self._read_json()))

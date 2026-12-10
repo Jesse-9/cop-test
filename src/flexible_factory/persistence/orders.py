@@ -367,14 +367,28 @@ class OrderRepository:
     def list_runs(self, *, order_id: str = "",
                   limit: int = 50) -> list[dict]:
         with self.database.session() as session:
-            statement = select(OrderRun)
+            statement = select(OrderRun, OrderVersion).join(
+                OrderVersion,
+                (OrderVersion.order_id == OrderRun.order_id)
+                & (OrderVersion.version == OrderRun.order_version))
             if order_id:
                 statement = statement.where(
                     OrderRun.order_id == str(order_id))
-            rows = session.scalars(statement.order_by(
+            rows = session.execute(statement.order_by(
                 OrderRun.started_at.desc(), OrderRun.run_id.desc()).limit(
                 max(1, int(limit))))
-            return [_run_meta(row) for row in rows]
+            result = []
+            for run, version in rows:
+                definition = self._spec_from_row(version)
+                note = str(version.note or "")
+                result.append({
+                    **_run_meta(run),
+                    "variant_id": (note[len("variant:"):].split("|", 1)[0].strip()
+                                   if note.startswith("variant:") else ""),
+                    "template_ids": [node.template_id for node in definition.nodes],
+                    "target": definition.target.as_dict(),
+                })
+            return result
 
     def run_nodes(self, run_id: str) -> list[dict]:
         with self.database.session() as session:

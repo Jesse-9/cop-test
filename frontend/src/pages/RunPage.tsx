@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type {
   Diagnostic,
@@ -36,6 +36,7 @@ const NO_DIAGNOSTICS: Diagnostic[] = [];
 
 export function RunPage() {
   const { runId = "" } = useParams();
+  const { hash } = useLocation();
   const [run, setRun] = useState<RunDetail | null>(null);
   const [nodes, setNodes] = useState<RunNode[]>([]);
   const [events, setEvents] = useState<RunEvent[]>([]);
@@ -49,6 +50,12 @@ export function RunPage() {
   const [stopNotice, setStopNotice] = useState("");
   const [lastUpdated, setLastUpdated] = useState("");
   const mounted = useRef(true);
+  const recordingVisible = !loading && Boolean(run?.recording);
+  useEffect(() => {
+    if (recordingVisible && hash === "#recording") {
+      document.getElementById("recording")?.scrollIntoView();
+    }
+  }, [hash, recordingVisible]);
 
   const refresh = useCallback(async () => {
     if (!runId) return;
@@ -331,7 +338,7 @@ export function RunPage() {
       </div>
 
       {run.recording ? (
-        <section className="panel">
+        <section className="panel" id="recording">
           <SectionTitle
             title="运行录像"
             description="可选旁路；录制失败只标记本面板，不改变运行状态与结果。"

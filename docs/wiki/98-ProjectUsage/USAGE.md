@@ -6,7 +6,7 @@ tags:
   - 类别/基础知识
   - 难度/初级
 created: 2026-10-26
-updated: 2026-11-29
+updated: 2026-12-10
 status: published
 sim_version: "4.10+"
 ---
@@ -25,6 +25,18 @@ Windows PowerShell、仓库根目录为例。v1 不支持历史阶段入口；�
 2. 在仓库根目录准备 Python 环境：
 
         uv sync
+
+   `uv sync` 把项目及 CLI 安装到仓库内 `.venv`
+   （`.venv/Scripts/flexible-factory.exe`），后者不会加入系统 PATH；直接输入
+   `flexible-factory` 会报 `command not found`。下文命令需在仓库根目录通过
+   以下任一方式执行：
+
+        uv run flexible-factory --help              # 推荐：无需激活
+        source .venv/Scripts/activate               # Git Bash，之后可直接执行
+        .venv\Scripts\Activate.ps1                  # PowerShell
+
+   示例为简洁省略 `uv run` 前缀；未激活 `.venv` 时按需补上（PowerShell
+   执行策略受限时也用 `uv run` 方式）。
 
 3. 在 CoppeliaSim 中启动 ZeroMQ Remote API server add-on，确认监听
    `localhost:23000`。菜单通常为 **Add-ons → ZMQ remote API server**。
@@ -370,8 +382,8 @@ B、B+BA、B+BA+A、绕行 A+C、D、D+DE）。每个方案标注
 独立前端位于 `frontend/`（React + TypeScript + Vite + React Flow）。先启动
 本机订单 API，再启动前端；浏览器不直接控制 CoppeliaSim。
 
-    # 终端 1：订单 API（默认 127.0.0.1:8080）
-    flexible-factory api serve --host 127.0.0.1 --port 8080
+    # 终端 1：订单 API（默认 127.0.0.1:8080；在仓库根目录执行）
+    uv run flexible-factory api serve --host 127.0.0.1 --port 8080
 
     # 终端 2：前端开发服务器（默认 127.0.0.1:5173，/api 代理到 8080）
     cd frontend
@@ -684,11 +696,35 @@ planner 墙钟、按臂统计和按阶段统计（`by_phase`），`off` 时为 `
 - 前端：启动对话框勾选“录制本次运行”；运行页显示播放器、下载链接；运行中
   显示已采集帧数。API 启动 body 使用 `record: true`，视频地址为
   `GET /api/runs/{run_id}/video`（支持 Range，可拖动进度条）。
+- 导航“运行记录”（`/runs`）集中展示跨订单记录、工序组合与目标，可搜索工序、
+  方案和状态，或勾选“仅显示有录像的运行”。列表通过 `GET /api/runs?limit=200`
+  每 10 秒刷新；播放链接进入该次运行的录像面板。
 - 只对真实仿真运行有效：`planner_test`/`compiler_only` 不产生视频。v1 用户
   场景是 `full_flow`，CLI 的 5 个内部回归场景同样可以录像。
 - 录制会增加每步渲染开销，日常验收和无演示需求的批量运行保持默认关闭。
-- 版本 `v1_recording_20261124`；详见
+- 版本 `v1_recording_20261209`：首次抽帧立即采样，使一步完成的 MVP 逻辑装配
+  也能生成录像；采样时显式渲染已提交画面，直接来料 MVP 聚焦对应装配岛；详见
   [运行录像报告](../../implementation/reports/simulation/v1-simulation-recording.md)。
+
+### 全量工序组合录制
+
+`tools/record_order_variants.py` 从两个 profile 的方案 API 读取已登记路线、非空
+前缀和齐套合流组合（当前共 15 个），生成 JSON/Markdown 清单。默认只列举，
+加 `--execute` 后逐个创建数量为 1 的普通订单，执行真实仿真并录制；两个 API
+必须共用 `var/catalog/catalog.db`，保证主前端也能查看实验工件的运行和视频。
+
+```powershell
+# 主 API / 前端使用常规 8080 / 5173；额外启动实验工件 API
+flexible-factory api serve --port 8082 --artifact-root docs/scene_artifacts/experiments/assembly-mvp --db var/catalog/catalog.db
+python tools/record_order_variants.py --manifest docs/implementation/runs/process_combinations.json
+python tools/record_order_variants.py --execute --manifest docs/implementation/runs/process_combinations.json
+```
+
+清单记录每个方案的明确分支、模板、目标、订单、run_id、真实状态、录像元数据
+和前端链接；相同清单再次执行会接续未完成运行，`--retry-incomplete` 可重跑运行
+或录像未成功的终态项并保留旧 attempt。中断脚本只停止轮询，已启动的 API worker
+会继续运行。录制脚本一次只启动一个仿真；执行期间不从其他页面启动第二个运行。
+`--rerecord <variant_id>` 可为指定的已结束方案新建一次录像，旧记录保留。
 
 ## 启动阶段计时（性能诊断）
 

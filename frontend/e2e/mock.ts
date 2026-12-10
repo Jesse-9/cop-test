@@ -647,6 +647,14 @@ export async function installMocks(page: Page): Promise<void> {
       });
     }
     const runsMatch = path.match(/^\/api\/orders\/([^/]+)\/runs$/);
+    if (path === "/api/runs" && method === "GET") {
+      return fulfill({ ok: true, runs: Object.values(runs).map((run, index) => ({
+        ...run,
+        variant_id: index === 0 ? "final_direct_kit" : "",
+        template_ids: ["housing_direct_A", "kit_join"],
+        result: index === 0 ? { recording: { status: "ok", video_seconds: 12.5 } } : null,
+      })) });
+    }
     if (runsMatch && method === "GET") {
       return fulfill({ ok: true, runs: [] });
     }

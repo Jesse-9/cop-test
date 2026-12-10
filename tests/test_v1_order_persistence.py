@@ -51,6 +51,21 @@ def test_order_and_versions_are_append_only(repository):
         repository.create_version(full_flow_order(version=4))
 
 
+def test_run_list_uses_the_run_version_for_process_metadata(repository):
+    first = full_flow_order()
+    repository.create_order(first, note="variant:final_direct_kit | batch")
+    repository.create_run(run_id="recorded", order_id=first.order_id,
+                          version=1, dag_digest=first.dag_digest())
+    repository.create_version(
+        full_flow_order(version=2, target_quantity=2, raw_a=2, raw_d=2),
+        expected_version=1, note="different version")
+    row = repository.list_runs()[0]
+    assert row["variant_id"] == "final_direct_kit"
+    assert sorted(row["template_ids"]) == sorted(node.template_id for node in first.nodes)
+    assert row["target"] == first.target.as_dict()
+    assert row["order_version"] == 1
+
+
 def test_order_version_update_is_rejected_by_database_trigger(repository):
     repository.create_order(full_flow_order())
     with repository.database.connect() as connection:
