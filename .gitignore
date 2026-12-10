@@ -17,6 +17,10 @@ wheels/
 # 场景生命周期运行时状态/锁 (每次运行重新生成)
 docs/scene_artifacts/**/.runtime/
 
+# 固定动作路径库 (默认运行写回的缓存不纳控; 已跟踪记录是显式测试夹具,
+# 新增夹具需显式 git add -f)
+docs/path_library/
+
 # 运行日志与紧急转储 (每次运行重新生成, 不纳入版本控制)
 flexible_factory*.log
 coppelia_console*.log*

@@ -40,6 +40,10 @@ docs/path_library/<scene-slug>/<phase-slug>/<path-id>.json
 `PLAN_ONLY` 仍只做在线规划并在阶段接受后导出，用于预热或离线采集；
 `CACHE_ONLY` 既不规划也不写入，未命中按 `PATH_REPLAY_MISS` 失败。
 
+本目录在 `.gitignore` 中整体忽略，仓库内已跟踪的记录是显式测试夹具。真实
+运行写回的新记录只保留在本地，不随代码提交；需要发布新夹具时显式执行
+`git add -f`。
+
 ```text
 # 默认 CACHE_THEN_PLAN: 首次运行在线规划并写回, 之后命中回放
 uv run flexible-factory run --artifact v1/L5_UFLOW/v005_20261117_110924 \
